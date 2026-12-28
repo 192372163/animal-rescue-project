@@ -17,6 +17,7 @@ class _HospitalWorkspaceState extends State<HospitalWorkspace> {
   Map<String, dynamic> _hospital = const {};
   List<Map<String, dynamic>> _records = const [];
   List<Map<String, dynamic>> _rescues = const [];
+  List<Map<String, dynamic>> _appointments = const [];
 
   @override
   void initState() {
@@ -34,11 +35,15 @@ class _HospitalWorkspaceState extends State<HospitalWorkspace> {
       final hospital = await client.hospitalProfile();
       final records = await client.medicalRecords();
       final rescues = await client.listRescues();
+      final appointments = widget.section == 'Appointments'
+          ? await client.appointments()
+          : const <Map<String, dynamic>>[];
       if (!mounted) return;
       setState(() {
         _hospital = hospital;
         _records = records;
         _rescues = rescues;
+        _appointments = appointments;
         _loading = false;
       });
     } catch (error) {
@@ -47,6 +52,77 @@ class _HospitalWorkspaceState extends State<HospitalWorkspace> {
         _error = error.toString();
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _createAppointment() async {
+    final animalController = TextEditingController();
+    final veterinarianController = TextEditingController();
+    final reasonController = TextEditingController();
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Schedule referral appointment'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: animalController,
+                decoration: const InputDecoration(labelText: 'Animal ID'),
+              ),
+              TextField(
+                controller: veterinarianController,
+                decoration: const InputDecoration(labelText: 'Veterinarian profile ID'),
+              ),
+              TextField(
+                controller: reasonController,
+                decoration: const InputDecoration(labelText: 'Reason'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Schedule'),
+          ),
+        ],
+      ),
+    );
+    if (created != true) return;
+    if (animalController.text.trim().isEmpty ||
+        veterinarianController.text.trim().isEmpty ||
+        reasonController.text.trim().isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Animal, veterinarian and reason are required.'),
+        ),
+      );
+      return;
+    }
+    try {
+      await ApiClient.fromEnvironment().createAppointment(
+        animalId: animalController.text.trim(),
+        scheduledAt: DateTime.now().add(const Duration(hours: 1)),
+        reason: reasonController.text.trim(),
+        veterinarianId: veterinarianController.text.trim(),
+      );
+      await _load();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not schedule appointment: $error')),
+      );
+    } finally {
+      animalController.dispose();
+      veterinarianController.dispose();
+      reasonController.dispose();
     }
   }
 
@@ -116,14 +192,30 @@ class _HospitalWorkspaceState extends State<HospitalWorkspace> {
               ),
             ),
           if (widget.section == 'Appointments')
-            const Card(
-              child: ListTile(
-                leading: Icon(Icons.info_outline),
-                title: Text('Appointment scheduling unavailable'),
-                subtitle: Text(
-                  'The backend does not currently provide an appointment scheduling API.',
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton.icon(
+                  onPressed: _createAppointment,
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Schedule referral appointment'),
                 ),
-              ),
+                const SizedBox(height: 8),
+                if (_appointments.isEmpty)
+                  const Card(
+                    child: ListTile(title: Text('No appointments')),
+                  ),
+                for (final appointment in _appointments)
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.calendar_month_outlined),
+                      title: Text(appointment['reason']?.toString() ?? 'Appointment'),
+                      subtitle: Text(
+                        'Animal ${appointment['animal_id']} • Veterinarian ${appointment['veterinarian_id']} • ${appointment['scheduled_at']}',
+                      ),
+                    ),
+                  ),
+              ],
             ),
           if (widget.section == 'Admissions')
             ...[

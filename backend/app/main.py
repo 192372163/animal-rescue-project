@@ -28,6 +28,7 @@ from app.models.platform import (
     AdoptionApplication,
     AuditLog,
     AnimalRecord,
+    Appointment,
     ChatMessage,
     Conversation,
     DonationCampaign,
@@ -2604,6 +2605,113 @@ def update_medical_record(
     item.discharged = discharged
     db.commit()
     return {"id": item.id, "recovery_status": item.recovery_status, "discharged": item.discharged}
+
+
+@app.post(f"{settings.api_prefix}/appointments", status_code=201)
+def create_appointment(
+    animal_id: str,
+    scheduled_at: datetime,
+    reason: str,
+    veterinarian_id: str | None = None,
+    hospital_id: str | None = None,
+    db: Session = Depends(get_db),
+    identity: tuple[str, UserRole] = Depends(require_role),
+):
+    animal_id = animal_id.strip()
+    reason = reason.strip()
+    if not animal_id:
+        raise HTTPException(422, "Animal ID is required")
+    if not reason:
+        raise HTTPException(422, "Reason is required")
+
+    user = authenticated_user(identity, db)
+    if identity[1] == UserRole.VETERINARIAN:
+        profile = db.scalar(select(Veterinarian).where(Veterinarian.user_id == user.id))
+        if profile is None:
+            raise HTTPException(404, "Veterinarian profile not found")
+        if not profile.active or profile.verification_status != "approved":
+            raise HTTPException(403, "Approved active veterinarian profile required")
+        assigned_veterinarian_id = profile.id
+        assigned_hospital_id = profile.hospital_id or hospital_id
+    elif identity[1] == UserRole.HOSPITAL:
+        hospital = db.scalar(select(Hospital).where(Hospital.owner_user_id == user.id))
+        if hospital is None:
+            raise HTTPException(404, "Hospital profile not found")
+        if not veterinarian_id:
+            raise HTTPException(422, "Veterinarian is required")
+        veterinarian = db.get(Veterinarian, veterinarian_id)
+        if (
+            veterinarian is None
+            or not veterinarian.active
+            or veterinarian.verification_status != "approved"
+        ):
+            raise HTTPException(404, "Approved active veterinarian not found")
+        assigned_veterinarian_id = veterinarian.id
+        assigned_hospital_id = hospital.id
+    elif identity[1] == UserRole.ADMINISTRATOR:
+        if not veterinarian_id:
+            raise HTTPException(422, "Veterinarian is required")
+        veterinarian = db.get(Veterinarian, veterinarian_id)
+        if (
+            veterinarian is None
+            or not veterinarian.active
+            or veterinarian.verification_status != "approved"
+        ):
+            raise HTTPException(404, "Approved active veterinarian not found")
+        assigned_veterinarian_id = veterinarian.id
+        assigned_hospital_id = hospital_id
+    else:
+        raise HTTPException(403, "Veterinarian or hospital role required")
+    item = Appointment(
+        animal_id=animal_id,
+        veterinarian_id=assigned_veterinarian_id,
+        hospital_id=assigned_hospital_id,
+        scheduled_at=scheduled_at,
+        reason=reason,
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return {
+        "id": item.id,
+        "animal_id": item.animal_id,
+        "veterinarian_id": item.veterinarian_id,
+        "hospital_id": item.hospital_id,
+        "scheduled_at": item.scheduled_at.isoformat(),
+        "reason": item.reason,
+        "status": item.status,
+    }
+
+
+@app.get(f"{settings.api_prefix}/appointments")
+def list_appointments(
+    db: Session = Depends(get_db),
+    identity: tuple[str, UserRole] = Depends(require_role),
+):
+    user = authenticated_user(identity, db)
+    if identity[1] == UserRole.VETERINARIAN:
+        profile = db.scalar(select(Veterinarian).where(Veterinarian.user_id == user.id))
+        if profile is None:
+            raise HTTPException(404, "Veterinarian profile not found")
+        items = db.scalars(select(Appointment).where(Appointment.veterinarian_id == profile.id).order_by(Appointment.scheduled_at)).all()
+    elif identity[1] == UserRole.HOSPITAL:
+        hospital = db.scalar(select(Hospital).where(Hospital.owner_user_id == user.id))
+        if hospital is None:
+            raise HTTPException(404, "Hospital profile not found")
+        items = db.scalars(select(Appointment).where(Appointment.hospital_id == hospital.id).order_by(Appointment.scheduled_at)).all()
+    elif identity[1] == UserRole.ADMINISTRATOR:
+        items = db.scalars(select(Appointment).order_by(Appointment.scheduled_at)).all()
+    else:
+        raise HTTPException(403, "Veterinarian or hospital role required")
+    return [{
+        "id": item.id,
+        "animal_id": item.animal_id,
+        "veterinarian_id": item.veterinarian_id,
+        "hospital_id": item.hospital_id,
+        "scheduled_at": item.scheduled_at.isoformat(),
+        "reason": item.reason,
+        "status": item.status,
+    } for item in items]
 
 
 @app.post(f"{settings.api_prefix}/adoptions/{{listing_id}}/applications", status_code=201)

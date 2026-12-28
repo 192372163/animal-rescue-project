@@ -17,6 +17,7 @@ class _VeterinaryWorkspaceState extends State<VeterinaryWorkspace> {
   Map<String, dynamic> _profile = const {};
   List<Map<String, dynamic>> _records = const [];
   List<Map<String, dynamic>> _rescues = const [];
+  List<Map<String, dynamic>> _appointments = const [];
 
   @override
   void initState() {
@@ -34,11 +35,15 @@ class _VeterinaryWorkspaceState extends State<VeterinaryWorkspace> {
       final profile = await client.veterinarianProfile();
       final records = await client.medicalRecords();
       final rescues = await client.listRescues();
+      final appointments = widget.section == 'Appointments'
+          ? await client.appointments()
+          : const <Map<String, dynamic>>[];
       if (!mounted) return;
       setState(() {
         _profile = profile;
         _records = records;
         _rescues = rescues;
+        _appointments = appointments;
         _loading = false;
       });
     } catch (error) {
@@ -47,6 +52,90 @@ class _VeterinaryWorkspaceState extends State<VeterinaryWorkspace> {
         _error = error.toString();
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _createAppointment() async {
+    final animalController = TextEditingController();
+    final reasonController = TextEditingController();
+    DateTime scheduledAt = DateTime.now().add(const Duration(hours: 1));
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Schedule appointment'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: animalController,
+                  decoration: const InputDecoration(labelText: 'Animal ID'),
+                ),
+                TextField(
+                  controller: reasonController,
+                  decoration: const InputDecoration(labelText: 'Reason'),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: () async {
+                    final date = await showDatePicker(
+                      context: context,
+                      initialDate: scheduledAt,
+                      firstDate: DateTime.now(),
+                      lastDate: DateTime.now().add(const Duration(days: 365)),
+                    );
+                    if (date == null) return;
+                    setDialogState(() => scheduledAt = DateTime(
+                      date.year,
+                      date.month,
+                      date.day,
+                      scheduledAt.hour,
+                      scheduledAt.minute,
+                    ));
+                  },
+                  child: Text(scheduledAt.toLocal().toString()),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Schedule'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (created != true) return;
+    if (animalController.text.trim().isEmpty ||
+        reasonController.text.trim().isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Animal ID and reason are required.')),
+      );
+      return;
+    }
+    try {
+      await ApiClient.fromEnvironment().createAppointment(
+        animalId: animalController.text.trim(),
+        scheduledAt: scheduledAt,
+        reason: reasonController.text.trim(),
+      );
+      await _load();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not schedule appointment: $error')),
+      );
+    } finally {
+      animalController.dispose();
+      reasonController.dispose();
     }
   }
 
@@ -82,14 +171,30 @@ class _VeterinaryWorkspaceState extends State<VeterinaryWorkspace> {
           ),
         if (!_loading && _error == null) ...[
           if (widget.section == 'Appointments')
-            const Card(
-              child: ListTile(
-                leading: Icon(Icons.info_outline),
-                title: Text('Appointment scheduling unavailable'),
-                subtitle: Text(
-                  'The backend does not currently provide a veterinarian appointment API.',
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton.icon(
+                  onPressed: _createAppointment,
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Schedule appointment'),
                 ),
-              ),
+                const SizedBox(height: 8),
+                if (_appointments.isEmpty)
+                  const Card(
+                    child: ListTile(title: Text('No appointments')),
+                  ),
+                for (final appointment in _appointments)
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.calendar_month_outlined),
+                      title: Text(appointment['reason']?.toString() ?? 'Appointment'),
+                      subtitle: Text(
+                        'Animal ${appointment['animal_id']} • ${appointment['scheduled_at']} • ${appointment['status']}',
+                      ),
+                    ),
+                  ),
+              ],
             ),
           if (widget.section == 'Admissions')
             ...[

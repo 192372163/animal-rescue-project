@@ -7,6 +7,7 @@ from app.main import app, require_role
 from app.models.platform import (
     AdoptionApplication,
     AdoptionListing,
+    Appointment,
     ChatMessage,
     Conversation,
     Hospital,
@@ -22,6 +23,114 @@ from app.models.rescue import Rescue
 
 
 client = TestClient(app)
+
+
+def test_veterinarian_appointment_create_and_list():
+    db = SessionLocal()
+    uid = f"fixture-{uuid4()}"
+    user = User(firebase_uid=uid, email=f"{uid}@example.org", role=UserRole.VETERINARIAN, active=True)
+    db.add(user)
+    db.flush()
+    veterinarian = Veterinarian(user_id=user.id, verification_status="approved")
+    db.add(veterinarian)
+    db.commit()
+    db.refresh(veterinarian)
+    app.dependency_overrides[require_role] = lambda: (uid, UserRole.VETERINARIAN)
+    try:
+        created = client.post(
+            "/api/v1/appointments",
+            params={
+                "animal_id": "controlled-animal",
+                "scheduled_at": "2026-12-29T10:30:00",
+                "reason": "Controlled follow-up",
+            },
+        )
+        assert created.status_code == 201, created.text
+        listed = client.get("/api/v1/appointments")
+        assert listed.status_code == 200
+        assert any(item["reason"] == "Controlled follow-up" for item in listed.json())
+    finally:
+        app.dependency_overrides.pop(require_role, None)
+        db.query(Appointment).filter_by(animal_id="controlled-animal").delete()
+        db.delete(veterinarian)
+        db.delete(user)
+        db.commit()
+        db.close()
+
+
+def test_hospital_appointment_create_and_owner_isolation():
+    db = SessionLocal()
+    vet_uid = f"fixture-{uuid4()}"
+    vet_user = User(
+        firebase_uid=vet_uid,
+        email=f"{vet_uid}@example.org",
+        role=UserRole.VETERINARIAN,
+        active=True,
+    )
+    db.add(vet_user)
+    db.flush()
+    veterinarian = Veterinarian(
+        user_id=vet_user.id,
+        verification_status="approved",
+        active=True,
+    )
+    db.add(veterinarian)
+
+    hospital_uid = f"fixture-{uuid4()}"
+    hospital_user = User(
+        firebase_uid=hospital_uid,
+        email=f"{hospital_uid}@example.org",
+        role=UserRole.HOSPITAL,
+        active=True,
+    )
+    db.add(hospital_user)
+    db.flush()
+    hospital = Hospital(
+        owner_user_id=hospital_user.id,
+        name=f"Fixture hospital {uuid4()}",
+        verification_status="approved",
+        active=True,
+    )
+    db.add(hospital)
+    db.commit()
+    db.refresh(veterinarian)
+    db.refresh(hospital)
+    citizen_uid, citizen = _user(db)
+
+    app.dependency_overrides[require_role] = lambda: (hospital_uid, UserRole.HOSPITAL)
+    try:
+        created = client.post(
+            "/api/v1/appointments",
+            params={
+                "animal_id": "hospital-controlled-animal",
+                "scheduled_at": "2026-12-29T11:30:00",
+                "reason": "Hospital referral",
+                "veterinarian_id": veterinarian.id,
+            },
+        )
+        assert created.status_code == 201, created.text
+
+        listed = client.get("/api/v1/appointments")
+        assert listed.status_code == 200
+        assert any(
+            item["reason"] == "Hospital referral"
+            and item["hospital_id"] == hospital.id
+            for item in listed.json()
+        )
+
+        app.dependency_overrides[require_role] = lambda: (citizen_uid, UserRole.CITIZEN)
+        forbidden = client.get("/api/v1/appointments")
+        assert forbidden.status_code == 403
+    finally:
+        app.dependency_overrides.pop(require_role, None)
+        db.query(Appointment).filter_by(animal_id="hospital-controlled-animal").delete()
+        db.delete(hospital)
+        db.delete(hospital_user)
+        db.delete(veterinarian)
+        db.delete(vet_user)
+        db.delete(citizen)
+        db.commit()
+        db.close()
 
 
 def _user(db, role=UserRole.CITIZEN):

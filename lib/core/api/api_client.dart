@@ -667,6 +667,39 @@ class ApiClient {
     ];
   }
 
+  Future<List<Map<String, dynamic>>> appointments() async {
+    final response = await dio.get<List<dynamic>>('/api/v1/appointments');
+    return [
+      for (final item in (response.data ?? const <dynamic>[]).whereType<Map>())
+        item.map((key, value) => MapEntry(key.toString(), value)),
+    ];
+  }
+
+  Future<Map<String, dynamic>> createAppointment({
+    required String animalId,
+    required DateTime scheduledAt,
+    required String reason,
+    String? veterinarianId,
+    String? hospitalId,
+  }) async {
+    final queryParameters = <String, dynamic>{
+      'animal_id': animalId,
+      'scheduled_at': scheduledAt.toUtc().toIso8601String(),
+      'reason': reason,
+    };
+    if (veterinarianId != null) {
+      queryParameters['veterinarian_id'] = veterinarianId;
+    }
+    if (hospitalId != null) {
+      queryParameters['hospital_id'] = hospitalId;
+    }
+    final response = await dio.post<Map<String, dynamic>>(
+      '/api/v1/appointments',
+      queryParameters: queryParameters,
+    );
+    return response.data ?? const {};
+  }
+
   Future<List<Map<String, dynamic>>> adoptionApplications({
     String? listingId,
   }) async {
