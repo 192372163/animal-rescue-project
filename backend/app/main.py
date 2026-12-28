@@ -1173,12 +1173,10 @@ def admin_reports(
             select(func.count()).select_from(AdoptionApplication)
         )
         or 0,
-        "verified_donations": db.scalar(
-            select(func.count()).select_from(DonationRecord).where(
-                DonationRecord.status == "verified"
-            )
-        )
-        or 0,
+        "donation_intents": db.scalar(
+            select(func.count()).select_from(DonationRecord)
+        ) or 0,
+        "verified_donations": 0,
         "audit_events": db.scalar(select(func.count()).select_from(AuditLog)) or 0,
     }
 
@@ -1476,12 +1474,8 @@ def analytics(
             Rescue.status == RescueStatus.CANCELLED
         )
     ) or 0
-    verified_donation_count = db.scalar(
-        select(func.count()).select_from(DonationRecord).where(
-            DonationRecord.status == "verified",
-            DonationRecord.amount > 0,
-            DonationRecord.campaign_id != "unknown",
-        )
+    donation_intent_count = db.scalar(
+        select(func.count()).select_from(DonationRecord)
     ) or 0
     return {
         "rescues": rescue_count,
@@ -1502,7 +1496,8 @@ def analytics(
         "pending_verifications": pending_verification_count,
         "adoption_applications": application_count,
         "adoption_listings": adoption_count,
-        "verified_donations": verified_donation_count,
+        "donation_intents": donation_intent_count,
+        "verified_donations": 0,
         "notifications": notification_count,
     }
 

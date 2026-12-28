@@ -1327,6 +1327,151 @@ class AdminReportsScreen extends StatefulWidget {
   State<AdminReportsScreen> createState() => _AdminReportsScreenState();
 }
 
+class AdminDonationsScreen extends StatefulWidget {
+  const AdminDonationsScreen({super.key});
+
+  @override
+  State<AdminDonationsScreen> createState() => _AdminDonationsScreenState();
+}
+
+class _AdminDonationsScreenState extends State<AdminDonationsScreen> {
+  bool _loading = true;
+  String? _error;
+  List<Map<String, dynamic>> _campaigns = const [];
+  List<Map<String, dynamic>> _donations = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final client = ApiClient.fromEnvironment();
+      final campaigns = await client.donationCampaigns();
+      final donations = await client.donations();
+      if (!mounted) return;
+      setState(() {
+        _campaigns = campaigns;
+        _donations = donations;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 700 ? 16 : 28),
+    children: [
+      Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'UPI donations',
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Refresh donations',
+            onPressed: _loading ? null : _load,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      const SizedBox(height: 4),
+      const Text(
+        'UPI ID: 9949881730-2@ybl',
+        style: TextStyle(color: Color(0xFF64748B)),
+      ),
+      const SizedBox(height: 16),
+      if (_loading) const LinearProgressIndicator(),
+      if (_error != null) _ErrorCard(message: _error!),
+      if (!_loading && _error == null) ...[
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            SizedBox(
+              width: 210,
+              child: Card(
+                child: ListTile(
+                  title: Text(
+                    _campaigns.length.toString(),
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                  subtitle: const Text('Active campaigns'),
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 210,
+              child: Card(
+                child: ListTile(
+                  title: Text(
+                    _donations.length.toString(),
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                  subtitle: const Text('Donation intents'),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const Text(
+          'Campaigns',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+        if (_campaigns.isEmpty)
+          const Card(child: ListTile(title: Text('No active campaigns'))),
+        for (final campaign in _campaigns)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.volunteer_activism_outlined),
+              title: Text(campaign['title']?.toString() ?? 'Campaign'),
+              subtitle: Text(
+                'Raised ${campaign['raised_amount']} / ${campaign['target_amount']}',
+              ),
+            ),
+          ),
+        const SizedBox(height: 20),
+        const Text(
+          'Donation intent history',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+        if (_donations.isEmpty)
+          const Card(
+            child: ListTile(title: Text('No UPI donation intents')),
+          ),
+        for (final donation in _donations)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.receipt_long_outlined),
+              title: Text(
+                '${donation['amount']} • ${donation['status']?.toString() ?? 'created'}',
+              ),
+              subtitle: Text(
+                'Intent ${donation['provider_order_id']} • '
+                'Campaign ${donation['campaign_id']}',
+              ),
+            ),
+          ),
+      ],
+    ],
+  );
+}
+
 class AdminAuditScreen extends StatefulWidget {
   const AdminAuditScreen({super.key});
 
@@ -1471,7 +1616,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
           runSpacing: 12,
           children: [
             _metric('Adoption applications', _reports['adoption_applications']),
-            _metric('Verified donations', _reports['verified_donations']),
+            _metric('UPI donation intents', _reports['donation_intents']),
             _metric('Audit events', _reports['audit_events']),
           ],
         ),

@@ -113,7 +113,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
               _analytics['adoption_applications'],
               4,
             ),
-            _metric('Verified donations', _analytics['verified_donations'], 4),
+            _metric('UPI donation intents', _analytics['donation_intents'], 4),
           ],
         ),
         const SizedBox(height: 24),

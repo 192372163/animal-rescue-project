@@ -1128,6 +1128,20 @@ class _DonationsScreenState extends State<DonationsScreen> {
     final parsedAmount = double.tryParse(amount ?? '');
     if (parsedAmount == null || parsedAmount <= 0) return;
 
+    try {
+      await ApiClient.fromEnvironment().registerDonationIntent(
+        campaignId: campaign['id'].toString(),
+        amount: parsedAmount,
+      );
+      await _load();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not record UPI intent: $error')),
+      );
+      return;
+    }
+
     final uri = Uri.parse(
       'upi://pay'
       '?pa=${Uri.encodeComponent(_upiId)}'
