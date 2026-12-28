@@ -9,6 +9,8 @@ services:
     envVars:
       - key: APP_ENV
         value: production
+      - key: PYTHON_VERSION
+        value: 3.12.7
       - key: ALLOWED_ORIGINS
         value: https://192372163.github.io
       - key: DATABASE_URL
