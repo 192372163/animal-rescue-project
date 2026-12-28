@@ -1,0 +1,199 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/api/api_client.dart';
+
+class HospitalWorkspace extends StatefulWidget {
+  const HospitalWorkspace({super.key, required this.section});
+
+  final String section;
+
+  @override
+  State<HospitalWorkspace> createState() => _HospitalWorkspaceState();
+}
+
+class _HospitalWorkspaceState extends State<HospitalWorkspace> {
+  bool _loading = true;
+  String? _error;
+  Map<String, dynamic> _hospital = const {};
+  List<Map<String, dynamic>> _records = const [];
+  List<Map<String, dynamic>> _rescues = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final client = ApiClient.fromEnvironment();
+      final hospital = await client.hospitalProfile();
+      final records = await client.medicalRecords();
+      final rescues = await client.listRescues();
+      if (!mounted) return;
+      setState(() {
+        _hospital = hospital;
+        _records = records;
+        _rescues = rescues;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  List<Map<String, dynamic>> get _admissions => _rescues.where((rescue) {
+    final status = rescue['status']?.toString();
+    return {
+      'HOSPITAL_ADMITTED',
+      'UNDER_TREATMENT',
+      'RECOVERING',
+    }.contains(status);
+  }).toList();
+
+  Future<void> _updateStatus(Map<String, dynamic> rescue, String status) async {
+    try {
+      await ApiClient.fromEnvironment().updateRescueStatus(
+        rescue['id'].toString(),
+        status,
+      );
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Rescue status updated to $status.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update rescue: $error')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 700;
+    return ListView(
+      padding: EdgeInsets.all(compact ? 16 : 28),
+      children: [
+        Text(
+          widget.section,
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          _hospital['name']?.toString() ??
+              'Hospital operations workspace',
+          style: const TextStyle(color: Color(0xFF64748B)),
+        ),
+        const SizedBox(height: 16),
+        if (_loading) const LinearProgressIndicator(),
+        if (_error != null)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(_error!),
+            ),
+          ),
+        if (!_loading && _error == null) ...[
+          if (widget.section == 'Profile')
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.local_hospital_outlined),
+                title: Text(_hospital['name']?.toString() ?? 'Hospital'),
+                subtitle: Text(
+                  'Verification: ${_hospital['verification_status'] ?? 'pending'}\n'
+                  'Status: ${_hospital['active'] == true ? 'Active' : 'Inactive'}',
+                ),
+              ),
+            ),
+          if (widget.section == 'Appointments')
+            const Card(
+              child: ListTile(
+                leading: Icon(Icons.info_outline),
+                title: Text('Appointment scheduling unavailable'),
+                subtitle: Text(
+                  'The backend does not currently provide an appointment scheduling API.',
+                ),
+              ),
+            ),
+          if (widget.section == 'Admissions')
+            ...[
+              if (_admissions.isEmpty)
+                const Card(
+                  child: ListTile(title: Text('No active admissions')),
+                ),
+              for (final rescue in _admissions)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${rescue['public_id']} • ${rescue['animal']}',
+                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                        Text(rescue['status']?.toString() ?? ''),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            OutlinedButton(
+                              onPressed: () =>
+                                  _updateStatus(rescue, 'UNDER_TREATMENT'),
+                              child: const Text('Start treatment'),
+                            ),
+                            OutlinedButton(
+                              onPressed: () =>
+                                  _updateStatus(rescue, 'RECOVERING'),
+                              child: const Text('Mark recovering'),
+                            ),
+                            OutlinedButton(
+                              onPressed: () =>
+                                  _updateStatus(rescue, 'REHABILITATED'),
+                              child: const Text('Mark rehabilitated'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          if (widget.section == 'Patients' ||
+              widget.section == 'Records')
+            ...[
+              if (_records.isEmpty)
+                const Card(
+                  child: ListTile(title: Text('No medical records')),
+                ),
+              for (final record in _records)
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.medical_services_outlined),
+                    title: Text(
+                      record['diagnosis']?.toString() ?? 'Patient assessment',
+                    ),
+                    subtitle: Text(
+                      '${record['treatment']} • ${record['recovery_status']}',
+                    ),
+                    trailing: record['discharged'] == true
+                        ? const Text('Discharged')
+                        : const Text('In care'),
+                  ),
+                ),
+            ],
+        ],
+      ],
+    );
+  }
+}

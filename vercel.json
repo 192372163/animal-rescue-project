@@ -1,0 +1,7 @@
+{
+  "buildCommand": "flutter build web --release --dart-define=PAWSOS_API_BASE_URL=$PAWSOS_API_BASE_URL",
+  "outputDirectory": "build/web",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

@@ -1,0 +1,23 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://pawsos:pawsos@db:5432/pawsos
+      ALLOWED_ORIGINS: http://localhost:3000,http://localhost:8080
+    depends_on:
+      - db
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: pawsos
+      POSTGRES_USER: pawsos
+      POSTGRES_PASSWORD: pawsos
+    ports:
+      - "5432:5432"
+    volumes:
+      - pawsos_postgres:/var/lib/postgresql/data
+volumes:
+  pawsos_postgres:
+

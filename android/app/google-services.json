@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "721741302006",
+    "project_id": "sos-project-e6344",
+    "storage_bucket": "sos-project-e6344.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:721741302006:android:02296b5b9de84eda4184d7",
+        "android_client_info": {
+          "package_name": "com.pawsos.pawsos"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "721741302006-t0spe6gjmbunbttebqcg3pga2grvscb4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.pawsos.pawsos",
+            "certificate_hash": "3e68ad893748581e1ee0fc2ab2303cb7bf9cead0"
+          }
+        },
+        {
+          "client_id": "721741302006-01kaf9l921bhlmgc8740c0puh7rcvu1v.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCBAPE_gZKdgOj5Vzhjhx2LSIkubPUYlhU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "721741302006-01kaf9l921bhlmgc8740c0puh7rcvu1v.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
