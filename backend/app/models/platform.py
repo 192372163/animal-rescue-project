@@ -46,6 +46,8 @@ class RescueAssignment(Base):
     )
     organization_id: Mapped[str] = mapped_column(String(36), index=True)
     volunteer_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    hospital_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    veterinarian_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     accepted_at: Mapped[datetime | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)

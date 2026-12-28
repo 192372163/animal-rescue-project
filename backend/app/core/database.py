@@ -30,7 +30,7 @@ def ensure_sqlite_ownership_columns() -> None:
     inspector = inspect(engine)
     table_columns = {
         table: {column["name"] for column in inspector.get_columns(table)}
-        for table in ("rescues", "organizations", "hospitals")
+        for table in ("rescues", "organizations", "hospitals", "rescue_assignments")
     }
     with engine.begin() as connection:
         user_columns = {
@@ -86,5 +86,29 @@ def ensure_sqlite_ownership_columns() -> None:
                 text(
                     "CREATE INDEX IF NOT EXISTS ix_hospitals_owner_user_id "
                     "ON hospitals (owner_user_id)"
+                )
+            )
+        if "hospital_id" not in table_columns["rescue_assignments"]:
+            connection.execute(
+                text(
+                    "ALTER TABLE rescue_assignments ADD COLUMN hospital_id VARCHAR(36)"
+                )
+            )
+            connection.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_rescue_assignments_hospital_id "
+                    "ON rescue_assignments (hospital_id)"
+                )
+            )
+        if "veterinarian_id" not in table_columns["rescue_assignments"]:
+            connection.execute(
+                text(
+                    "ALTER TABLE rescue_assignments ADD COLUMN veterinarian_id VARCHAR(36)"
+                )
+            )
+            connection.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_rescue_assignments_veterinarian_id "
+                    "ON rescue_assignments (veterinarian_id)"
                 )
             )

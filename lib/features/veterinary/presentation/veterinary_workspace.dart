@@ -139,6 +139,30 @@ class _VeterinaryWorkspaceState extends State<VeterinaryWorkspace> {
     }
   }
 
+  Future<void> _updateAppointment(
+    Map<String, dynamic> appointment,
+    String status, {
+    DateTime? scheduledAt,
+  }) async {
+    try {
+      await ApiClient.fromEnvironment().updateAppointment(
+        appointmentId: appointment['id'].toString(),
+        status: status,
+        scheduledAt: scheduledAt,
+      );
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Appointment $status.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update appointment: $error')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final admissions = _rescues.where((rescue) {
@@ -191,6 +215,34 @@ class _VeterinaryWorkspaceState extends State<VeterinaryWorkspace> {
                       title: Text(appointment['reason']?.toString() ?? 'Appointment'),
                       subtitle: Text(
                         'Animal ${appointment['animal_id']} • ${appointment['scheduled_at']} • ${appointment['status']}',
+                      ),
+                      trailing: Wrap(
+                        spacing: 4,
+                        children: [
+                          if (appointment['status'] == 'scheduled')
+                            IconButton(
+                              tooltip: 'Accept',
+                              onPressed: () =>
+                                  _updateAppointment(appointment, 'accepted'),
+                              icon: const Icon(Icons.check_circle_outline),
+                            ),
+                          if (appointment['status'] == 'scheduled' ||
+                              appointment['status'] == 'accepted')
+                            IconButton(
+                              tooltip: 'Complete',
+                              onPressed: () =>
+                                  _updateAppointment(appointment, 'completed'),
+                              icon: const Icon(Icons.task_alt),
+                            ),
+                          if (appointment['status'] != 'cancelled' &&
+                              appointment['status'] != 'completed')
+                            IconButton(
+                              tooltip: 'Cancel',
+                              onPressed: () =>
+                                  _updateAppointment(appointment, 'cancelled'),
+                              icon: const Icon(Icons.cancel_outlined),
+                            ),
+                        ],
                       ),
                     ),
                   ),

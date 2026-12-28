@@ -471,6 +471,37 @@ def assign_volunteer(
     assignment = db.scalar(
         select(RescueAssignment).where(RescueAssignment.rescue_id == rescue.id)
     )
+    actor_user = authenticated_user(identity, db)
+    if role == UserRole.VOLUNTEER:
+        volunteer = db.scalar(select(Volunteer).where(Volunteer.user_id == actor_user.id))
+        if (
+            assignment is None
+            or volunteer is None
+            or assignment.volunteer_id != volunteer.id
+        ):
+            raise HTTPException(403, "Rescue is assigned to another volunteer")
+    elif role == UserRole.NGO:
+        organization = db.get(Organization, assignment.organization_id) if assignment else None
+        if organization is None or organization.owner_user_id != actor_user.id:
+            raise HTTPException(403, "Rescue is assigned to another organization")
+    elif role == UserRole.HOSPITAL:
+        hospital = db.scalar(select(Hospital).where(Hospital.owner_user_id == actor_user.id))
+        if (
+            assignment is None
+            or hospital is None
+            or assignment.hospital_id != hospital.id
+        ):
+            raise HTTPException(403, "Rescue is assigned to another hospital")
+    elif role == UserRole.VETERINARIAN:
+        veterinarian = db.scalar(
+            select(Veterinarian).where(Veterinarian.user_id == actor_user.id)
+        )
+        if (
+            assignment is None
+            or veterinarian is None
+            or assignment.veterinarian_id != veterinarian.id
+        ):
+            raise HTTPException(403, "Rescue is assigned to another veterinarian")
     if not assignment:
         raise HTTPException(409, "An organization must accept the rescue before assignment")
     volunteer = db.get(Volunteer, volunteer_id)
@@ -790,11 +821,17 @@ def list_rescues(
                             )
                         ).all()
                     ] if organization_ids else []
-                    statement = (
-                        statement.where(Rescue.id.in_(rescue_ids))
-                        if rescue_ids
-                        else statement.where(Rescue.id == "__none__")
-                    )
+                    incoming_statement = Rescue.status.in_({
+                        RescueStatus.SUBMITTED,
+                        RescueStatus.UNDER_REVIEW,
+                        RescueStatus.NGO_NOTIFIED,
+                    })
+                    if rescue_ids:
+                        statement = statement.where(
+                            or_(Rescue.id.in_(rescue_ids), incoming_statement)
+                        )
+                    else:
+                        statement = statement.where(incoming_statement)
         except HTTPException:
             raise
     rescues = db.scalars(
@@ -804,7 +841,11 @@ def list_rescues(
 
 
 @app.get(f"{settings.api_prefix}/rescues/{{rescue_id}}", response_model=RescueOut)
-def get_rescue(rescue_id: str, db: Session = Depends(get_db)):
+def get_rescue(
+    rescue_id: str,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None),
+):
     rescue = db.get(Rescue, rescue_id)
     if not rescue:
         rescue = db.scalar(select(Rescue).where(Rescue.public_id == rescue_id))
@@ -813,28 +854,34 @@ def get_rescue(rescue_id: str, db: Session = Depends(get_db)):
     assignment = db.scalar(
         select(RescueAssignment).where(RescueAssignment.rescue_id == rescue.id)
     )
-    assignment = db.scalar(
-        select(RescueAssignment).where(RescueAssignment.rescue_id == rescue.id)
-    )
-    actor_user = db.scalar(select(User).where(User.firebase_uid == actor_uid))
-    if role == UserRole.VOLUNTEER:
-        if actor_user is None:
-            raise HTTPException(403, "Volunteer profile required")
-        volunteer = db.scalar(
-            select(Volunteer).where(Volunteer.user_id == actor_user.id)
-        )
-        if (
-            assignment is None
-            or volunteer is None
-            or assignment.volunteer_id != volunteer.id
-        ):
-            raise HTTPException(403, "Rescue is assigned to another volunteer")
-    if role == UserRole.NGO:
-        if actor_user is None or assignment is None:
-            raise HTTPException(403, "Organization assignment required")
-        organization = db.get(Organization, assignment.organization_id)
-        if organization is None or organization.owner_user_id != actor_user.id:
-            raise HTTPException(403, "Rescue is assigned to another organization")
+    if authorization:
+        try:
+            decoded = verify_firebase_id_token(authorization)
+            actor_user = db.scalar(
+                select(User).where(User.firebase_uid == str(decoded["uid"]))
+            )
+        except HTTPException:
+            raise
+        if actor_user:
+            if actor_user.role == UserRole.CITIZEN:
+                if rescue.reporter_id != actor_user.id:
+                    raise HTTPException(403, "Rescue belongs to another citizen")
+            elif actor_user.role == UserRole.VOLUNTEER:
+                volunteer = db.scalar(
+                    select(Volunteer).where(Volunteer.user_id == actor_user.id)
+                )
+                if (
+                    assignment is None
+                    or volunteer is None
+                    or assignment.volunteer_id != volunteer.id
+                ):
+                    raise HTTPException(403, "Rescue is assigned to another volunteer")
+            elif actor_user.role == UserRole.NGO:
+                if assignment is None:
+                    raise HTTPException(403, "Organization assignment required")
+                organization = db.get(Organization, assignment.organization_id)
+                if organization is None or organization.owner_user_id != actor_user.id:
+                    raise HTTPException(403, "Rescue is assigned to another organization")
     return rescue_out(rescue)
 
 
@@ -2556,6 +2603,69 @@ def get_mine(
     }
 
 
+@app.post(f"{settings.api_prefix}/rescues/{{rescue_id}}/clinical-assignment")
+def assign_clinical_team(
+    rescue_id: str,
+    hospital_id: str,
+    veterinarian_id: str,
+    db: Session = Depends(get_db),
+    identity: tuple[str, UserRole] = Depends(require_role),
+):
+    if identity[1] not in {UserRole.HOSPITAL, UserRole.ADMINISTRATOR}:
+        raise HTTPException(403, "Hospital or administrator role required")
+    rescue = db.get(Rescue, rescue_id) or db.scalar(
+        select(Rescue).where(Rescue.public_id == rescue_id)
+    )
+    if not rescue:
+        raise HTTPException(404, "Rescue not found")
+    hospital = db.get(Hospital, hospital_id)
+    veterinarian = db.get(Veterinarian, veterinarian_id)
+    if (
+        hospital is None
+        or not hospital.active
+        or hospital.verification_status != "approved"
+    ):
+        raise HTTPException(409, "Select an active, approved hospital")
+    if (
+        veterinarian is None
+        or not veterinarian.active
+        or veterinarian.verification_status != "approved"
+    ):
+        raise HTTPException(409, "Select an active, approved veterinarian")
+    if identity[1] == UserRole.HOSPITAL:
+        user = authenticated_user(identity, db)
+        if hospital.owner_user_id != user.id:
+            raise HTTPException(403, "Hospital belongs to another user")
+    assignment = db.scalar(
+        select(RescueAssignment).where(RescueAssignment.rescue_id == rescue.id)
+    )
+    if assignment is None:
+        if identity[1] != UserRole.ADMINISTRATOR:
+            raise HTTPException(409, "A rescue organization must accept the rescue first")
+        assignment = RescueAssignment(
+            rescue_id=rescue.id,
+            organization_id="administrator",
+            accepted_at=datetime.now(timezone.utc),
+        )
+        db.add(assignment)
+    assignment.hospital_id = hospital.id
+    assignment.veterinarian_id = veterinarian.id
+    db.add(
+        RescueStatusHistory(
+            rescue_id=rescue.id,
+            status=rescue.status,
+            note=f"Clinical team assigned: hospital {hospital.id}, veterinarian {veterinarian.id}",
+            changed_by=identity[0],
+        )
+    )
+    db.commit()
+    return {
+        "rescue_id": rescue.id,
+        "hospital_id": hospital.id,
+        "veterinarian_id": veterinarian.id,
+    }
+
+
 @app.post(f"{settings.api_prefix}/medical-records", status_code=201)
 def create_medical_record(
     animal_id: str,
@@ -2712,6 +2822,89 @@ def list_appointments(
         "reason": item.reason,
         "status": item.status,
     } for item in items]
+
+
+@app.patch(f"{settings.api_prefix}/appointments/{{appointment_id}}")
+def update_appointment(
+    appointment_id: str,
+    status: str,
+    scheduled_at: datetime | None = None,
+    reason: str | None = None,
+    db: Session = Depends(get_db),
+    identity: tuple[str, UserRole] = Depends(require_role),
+):
+    item = db.get(Appointment, appointment_id)
+    if not item:
+        raise HTTPException(404, "Appointment not found")
+
+    user = authenticated_user(identity, db)
+    veterinarian = db.scalar(
+        select(Veterinarian).where(Veterinarian.user_id == user.id)
+    ) if identity[1] == UserRole.VETERINARIAN else None
+    hospital = db.scalar(
+        select(Hospital).where(Hospital.owner_user_id == user.id)
+    ) if identity[1] == UserRole.HOSPITAL else None
+    if identity[1] == UserRole.VETERINARIAN:
+        if veterinarian is None or item.veterinarian_id != veterinarian.id:
+            raise HTTPException(403, "Appointment belongs to another veterinarian")
+    elif identity[1] == UserRole.HOSPITAL:
+        if hospital is None or item.hospital_id != hospital.id:
+            raise HTTPException(403, "Appointment belongs to another hospital")
+    elif identity[1] != UserRole.ADMINISTRATOR:
+        raise HTTPException(403, "Veterinarian, hospital or administrator role required")
+
+    normalized_status = status.strip().lower()
+    allowed_statuses = {
+        "scheduled",
+        "accepted",
+        "rejected",
+        "rescheduled",
+        "cancelled",
+        "completed",
+    }
+    if normalized_status not in allowed_statuses:
+        raise HTTPException(422, "Invalid appointment status")
+    if normalized_status == "rescheduled" and scheduled_at is None:
+        raise HTTPException(422, "A new scheduled time is required")
+    if normalized_status in {"rejected", "cancelled"} and reason is not None:
+        reason = reason.strip()
+        if not reason:
+            raise HTTPException(422, "A reason is required")
+
+    if scheduled_at is not None:
+        item.scheduled_at = scheduled_at
+    if reason is not None:
+        item.reason = reason.strip()
+    item.status = normalized_status
+
+    recipient_ids = set()
+    veterinarian_profile = db.get(Veterinarian, item.veterinarian_id)
+    if veterinarian_profile:
+        recipient_ids.add(veterinarian_profile.user_id)
+    if item.hospital_id:
+        hospital_profile = db.get(Hospital, item.hospital_id)
+        if hospital_profile and hospital_profile.owner_user_id:
+            recipient_ids.add(hospital_profile.owner_user_id)
+    for recipient_id in recipient_ids:
+        db.add(
+            Notification(
+                recipient_id=recipient_id,
+                title="Appointment updated",
+                body=f"Appointment {item.id} is now {normalized_status}.",
+                category="appointment",
+            )
+        )
+    db.commit()
+    db.refresh(item)
+    return {
+        "id": item.id,
+        "animal_id": item.animal_id,
+        "veterinarian_id": item.veterinarian_id,
+        "hospital_id": item.hospital_id,
+        "scheduled_at": item.scheduled_at.isoformat(),
+        "reason": item.reason,
+        "status": item.status,
+    }
 
 
 @app.post(f"{settings.api_prefix}/adoptions/{{listing_id}}/applications", status_code=201)
