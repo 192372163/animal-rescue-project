@@ -23,7 +23,6 @@ import '../features/veterinary/presentation/veterinary_workspace.dart';
 import '../features/hospital/presentation/hospital_workspace.dart';
 import '../features/administration/presentation/dashboard.dart';
 import '../features/administration/presentation/admin_management_screens.dart';
-import '../features/shared/role_dashboard.dart';
 import '../features/services/presentation/feature_screens.dart';
 
 class PawSOSApp extends StatefulWidget {
@@ -387,9 +386,20 @@ class _PawShellState extends State<PawShell> {
     UserRole.administrator when _index == 5 => const AdoptionModerationScreen(),
     UserRole.administrator when _index == 6 => const AdminAuditScreen(),
     UserRole.administrator when _index == 7 => const AdminSupportScreen(),
-    _ => RoleModuleScreen(
-      role: _role.label,
-      module: _roleNav[_index.clamp(0, _roleNav.length - 1)].label,
+    UserRole.ngo => NgoDashboard(
+      section: _roleNav[_index.clamp(0, _roleNav.length - 1)].label,
+    ),
+    UserRole.volunteer =>
+      const VolunteerDashboard(),
+    UserRole.veterinarian =>
+      VeterinaryWorkspace(
+        section: _roleNav[_index.clamp(0, _roleNav.length - 1)].label,
+      ),
+    UserRole.hospital => HospitalWorkspace(
+      section: _roleNav[_index.clamp(0, _roleNav.length - 1)].label,
+    ),
+    UserRole.administrator => AdminDashboard(
+      onNavigate: (index) => setState(() => _index = index),
     ),
   };
 

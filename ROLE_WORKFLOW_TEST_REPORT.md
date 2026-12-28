@@ -1,38 +1,42 @@
 # PawSOS Role Workflow Test Report
 
-## Administrator
+Status values: VERIFIED, FIXED AND RETESTED, BLOCKED, NOT TESTED.
 
-- Provisioning command succeeded; this verifies Firebase account lookup, email verification, and backend role provisioning.
-- Browser administrator login/dashboard was reported by the user but could not be independently observed: the shared browser Profile page continues to show Guest.
-- Administrator dashboard/workflow execution is therefore NOT TESTED in this shared session.
+## Executed local checks
+
+| Check | Status |
+|---|---|
+| Full Flutter analysis | VERIFIED |
+| Full Flutter tests | VERIFIED (20 passed) |
+| Full backend tests | VERIFIED (38 passed) |
+| Backend/frontend startup health | VERIFIED |
+| Role-module placeholder removal and fallback routing | FIXED AND RETESTED |
+
+## Cross-role rescue workflow
+
+NOT TESTED. Isolated Firebase credentials and authorized role fixtures are required for a complete cross-role execution. No test emergency was sent to real rescue organizations.
 
 ## Citizen
 
-- Citizen shell and primary screens have been observed previously.
-- Firebase-authenticated role workflows require an observable signed-in session.
+NOT TESTED for authenticated live workflows. Local screens and SOS/widget behavior are covered by automated tests.
 
-## Role selector live browser
+## NGO
 
-- Citizen: login button updated to “Log in as Citizen”.
-- Volunteer: login button updated to “Log in as Volunteer”.
-- Organization/NGO: login button updated to “Log in as Organization / NGO”.
-- Veterinarian: login button updated to “Log in as Veterinarian”.
-- Hospital: login button updated to “Log in as Hospital”.
-- Administrator: login button updated to “Log in as Admin”; restricted registration guidance shown.
-- Registration mode:
-  - Citizen: full-name field and account creation.
-  - Volunteer: professional application workflow.
-  - Organization/NGO: organization name field.
-  - Veterinarian: professional application workflow.
-  - Hospital: hospital name field.
-  - Administrator: restricted.
+NOT TESTED. Source and APIs exist, but a verified, observable NGO session is required.
 
-Live credential login/dashboard redirect/logout remains NOT TESTED because the automation browser cannot provide an observable Firebase session.
+## Volunteer
 
-## NGO, Volunteer, Veterinarian, Hospital
+NOT TESTED. Source and APIs exist, but a verified, observable volunteer session is required.
 
-- Role dashboards/routes exist in source.
-- End-to-end browser/API workflow testing was not completed with authorized sessions and therefore remains NOT TESTED.
+## Veterinarian
 
-No test emergency request was sent to real emergency services or external rescue organizations.
+NOT TESTED. Source and APIs exist, but a verified, observable veterinarian session is required.
+
+## Hospital
+
+NOT TESTED. Source and APIs exist, but a verified, observable hospital session is required.
+
+## Administrator
+
+NOT TESTED for a live shared-browser session. Existing provisioning and backend administrator tests are locally executed.
 

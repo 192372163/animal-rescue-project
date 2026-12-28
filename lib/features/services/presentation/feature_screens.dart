@@ -189,10 +189,19 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final auth = const PawFirebaseAuthService();
       if (_register) {
+        final selectedBackendRole = switch (_selectedRole) {
+          'Organization / NGO' => 'ngo',
+          'Veterinarian' => 'veterinarian',
+          'Hospital' => 'hospital',
+          'Administrator' => 'administrator',
+          'Volunteer' => 'volunteer',
+          _ => 'citizen',
+        };
         await auth.register(
           email: _email.text.trim(),
           password: _password.text,
           displayName: _name.text.trim(),
+          role: selectedBackendRole,
         );
       } else {
         await auth.login(email: _email.text.trim(), password: _password.text);

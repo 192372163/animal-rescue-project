@@ -537,19 +537,25 @@ class ApiClient {
     if (user == null) {
       throw StateError('Sign in before synchronizing the Firebase profile.');
     }
-    if (_firebaseProfileUid == user.uid && _firebaseProfile != null) {
+    final requestedRole = PawFirebaseAuthService.pendingRegistrationRole;
+    if (_firebaseProfileUid == user.uid &&
+        _firebaseProfile != null &&
+        (requestedRole == null ||
+            (_firebaseProfile!['role'] as String?) == requestedRole)) {
       return Map<String, dynamic>.of(_firebaseProfile!);
     }
-    if (_profileSyncUid == user.uid && _profileSync != null) {
+    if (_profileSyncUid == user.uid &&
+        _profileSync != null &&
+        requestedRole == null) {
       return _profileSync!;
     }
 
     final request = dio.post<Map<String, dynamic>>(
       '/api/v1/auth/firebase/sync',
-      data: {
-        if (user.displayName case final String displayName)
-          'display_name': displayName,
-      },
+      data: <String, dynamic>{
+        'display_name': user.displayName,
+        'role': requestedRole,
+      }..removeWhere((_, value) => value == null),
     );
     late final Future<Map<String, dynamic>> inFlight;
     inFlight = request
@@ -558,6 +564,10 @@ class ApiClient {
           if (const PawFirebaseAuthService().currentUser?.uid == user.uid) {
             _firebaseProfileUid = user.uid;
             _firebaseProfile = Map<String, dynamic>.of(profile);
+            if (PawFirebaseAuthService.pendingRegistrationRole ==
+                profile['role']) {
+              PawFirebaseAuthService.clearPendingRegistrationRole();
+            }
           }
           return profile;
         })

@@ -1,21 +1,16 @@
 # PawSOS Remaining Blockers
 
-## Requires observable authenticated browser session
+Status values: VERIFIED, FIXED AND RETESTED, BLOCKED, NOT TESTED.
 
-- Firebase email verification delivery and refresh in the shared browser.
-- Administrator login/dashboard/API verification.
-- Citizen and role-authenticated workflows.
-- Browser automation and the reported shared tab currently disagree: automation shows Guest, while the user reports the exact tab shows an account. Re-share/reopen the active authenticated tab before authenticated browser evidence can be accepted.
-
-## External/provider blockers
-
-- Browser GPS/location permission.
-- Resend live email sending and sender/domain validation; native Firebase verification remains separate.
-- Valid Razorpay Test Mode credentials for checkout/signature tests.
-- Physical Android device/emulator and messaging permission for live FCM.
-- Cloudinary live upload credentials/contract verification where not already configured.
-
-## Honest not-tested areas
-
-The complete 69-route, every-role, every-screen execution described by the supplied audit prompt was not completed in this turn. It requires multiple authorized sessions, browser action/consent, and provider-specific testing. Independent functionality should continue separately.
-
+| Blocker | Status | Required action |
+|---|---|---|
+| Firebase authenticated browser/device sessions | NOT TESTED | Provide an observable isolated test session or browser share |
+| Verified professional role approvals | BLOCKED | Administrator approval and provider configuration |
+| Razorpay Test Mode | BLOCKED | Add Test Mode credentials and approved integration configuration |
+| Resend delivery | BLOCKED | Verify live credentials/domain and send implementation |
+| FCM browser/device delivery | BLOCKED | Configure VAPID/device permissions and Firebase messaging |
+| Cloudinary, Upstash and YOLO | BLOCKED | Provide credentials/local services and verify configuration |
+| Render production database/backend | BLOCKED | Render account/provider authorization and persistent database provisioning |
+| GitHub Pages production API URL | BLOCKED | Obtain verified HTTPS backend URL and configure repository variable |
+| Firebase authorized domains/CORS | BLOCKED | Configure Firebase and backend with the deployed origins |
+| External rescue dispatch | BLOCKED | Never send test emergencies; obtain authorized provider integrations |

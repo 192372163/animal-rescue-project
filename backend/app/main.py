@@ -305,7 +305,16 @@ def sync_firebase_profile(
                 403, "Verify the administrator Firebase email before signing in"
             )
     if user is None:
-        user = User(firebase_uid=uid, email=email)
+        requested_role = payload.role if payload else None
+        if requested_role == UserRole.ADMINISTRATOR:
+            raise HTTPException(
+                403, "Administrator accounts must be provisioned by an administrator"
+            )
+        user = User(
+            firebase_uid=uid,
+            email=email,
+            role=requested_role or UserRole.CITIZEN,
+        )
     user.firebase_uid = uid
     user.email = email
     user.display_name = (

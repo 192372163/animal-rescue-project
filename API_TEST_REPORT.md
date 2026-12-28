@@ -1,41 +1,23 @@
 # PawSOS API Test Report
 
-Backend source inventory contains 69 route declarations in `backend/app/main.py`.
+Status values: VERIFIED, FIXED AND RETESTED, BLOCKED, NOT TESTED.
 
-## Executed
+| Check | Status | Evidence |
+|---|---|---|
+| Backend pytest suite | VERIFIED | 38 tests passed |
+| Flutter analyze | VERIFIED | No issues |
+| Flutter tests | VERIFIED | 20 tests passed |
+| Backend health | VERIFIED | `/health` responding on port 8001 |
+| Frontend web server | VERIFIED | HTTP 200 on port 3000 |
+| Role-profile sync source changes | FIXED AND RETESTED | Backend compilation and targeted Flutter analysis passed |
+| Authenticated live role APIs | NOT TESTED | Observable Firebase-backed browser/session credentials required |
+| Cross-role rescue APIs | NOT TESTED | Isolated authorized fixtures required |
+| External provider integrations | BLOCKED | Provider credentials/consent unavailable |
 
-| Check | Result |
-|---|---|
-| Backend pytest suite | 33 passed |
-| Flutter analyze | No issues |
-| Flutter tests | 16 passed |
-| Backend health | Running on port 8001 |
-| Frontend | Running on port 3000 |
-| Donation campaigns with `Origin: http://127.0.0.1:3000` | HTTP 200 and CORS allow-origin returned |
-| Administrator provisioning command | Succeeded for `chandrareddy7535@gmail.com` |
+Provider blockers:
 
-Provisioning evidence: Firebase email verification is now true for the account and Firebase UID `s7Y6HkMXhaRv9ib5qewGun8XixD3`.
-
-## Current authenticated-browser phase
-
-- Shared-page Profile still reports Guest even after the user reported an administrator sign-in.
-- The live browser session is therefore not execution evidence for authenticated administrator or role APIs.
-- Independent suites executed in this phase: Flutter analyze clean; 16 Flutter tests passed; 33 backend tests passed.
-- Expanded execution: 18 Flutter tests passed; 37 backend tests passed, including support, notifications, adoption duplicate prevention, and rescue conversation fixtures.
-- Role-selection update: Flutter analyze clean; 18 Flutter tests passed; 38 backend tests passed.
-- Live browser role selector: Citizen, Volunteer, Organization / NGO, Veterinarian, Hospital and Administrator rendered; Administrator selection showed restricted login-only guidance.
-- Backend citizen professional applications: isolated test passed for pending volunteer, veterinarian, organization/NGO and hospital applications.
-- Browser automation context: `127.0.0.1:3000`, Firebase persistence databases exist, but `firebaseLocalStorage` has no persisted keys in the automation context.
-- Frontend and backend listeners remain active on ports 3000 and 8001.
-
-## Not claimed as executed
-
-No claim is made here that every of the 69 routes was exercised across valid/invalid auth and roles. Browser auth-dependent and role-dependent route coverage requires an authenticated, observable browser/session or isolated test credentials.
-
-## Provider status
-
-- Firebase: native account verification/provisioning is operational at CLI level; browser session verification remains inconsistent because the shared browser reload presents Guest.
-- Resend: `.env` `SMTP_FROM` duplicate prefix corrected. No application email send implementation was found, and live Resend delivery was not executed.
-- Razorpay: credentials absent.
-- FCM: physical-device/browser permission and live delivery testing are external.
+- Razorpay: Test credentials absent.
+- Resend: live delivery credentials and send implementation require verification.
+- Firebase/FCM: live browser/device identity and permissions require a shared or isolated authenticated session.
+- Cloudinary/YOLO/Upstash: configuration and provider availability require credentials or local services.
 

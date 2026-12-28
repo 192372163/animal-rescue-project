@@ -6,6 +6,13 @@ class PawFirebaseAuthService {
   const PawFirebaseAuthService();
 
   static const configured = bool.fromEnvironment('PAWSOS_FIREBASE_CONFIGURED');
+  static String? _pendingRegistrationRole;
+
+  static String? get pendingRegistrationRole => _pendingRegistrationRole;
+
+  static void clearPendingRegistrationRole() {
+    _pendingRegistrationRole = null;
+  }
 
   User? get currentUser =>
       configured ? FirebaseAuth.instance.currentUser : null;
@@ -18,10 +25,12 @@ class PawFirebaseAuthService {
     required String email,
     required String password,
     required String displayName,
+    String role = 'citizen',
   }) async {
     if (!configured) {
       throw StateError('Firebase Authentication is not configured');
     }
+    _pendingRegistrationRole = role;
     final credential = await FirebaseAuth.instance
         .createUserWithEmailAndPassword(email: email, password: password);
     await credential.user?.updateDisplayName(displayName);

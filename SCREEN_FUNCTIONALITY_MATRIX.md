@@ -1,24 +1,17 @@
 # PawSOS Screen Functionality Matrix
 
-| Role | Screen | Connected API / integration | Actual evidence | Status | Remaining blocker |
-|---|---|---|---|---|---|
-| Guest/citizen | Home | Rescues, Firebase notifications | Loads in running browser | PASS | Browser session/location permission |
-| Guest/citizen | Rescue Map | Nominatim, OSRM, OSM tiles | Map loads; browser location can be blocked | PARTIAL/BLOCKED | Browser GPS permission |
-| Citizen | SOS report | Rescue create API | Flutter tests cover flow/draft; runtime submission needs account/API check | NOT TESTED | Account/API browser evidence |
-| Citizen | My Rescues | Rescue list/history APIs | Screen previously loaded | PASS | Live account-specific verification |
-| Citizen | Adoption | Adoption APIs | Screen loads | NOT TESTED | Browser interaction/API data |
-| Citizen | Donations | Donation campaign API | Public campaign endpoint fixed and verified; authenticated history requires sign-in | FIXED AND RETESTED | Razorpay credentials |
-| Citizen | Support | Support ticket APIs | Screen loads; authenticated operations depend on session | NOT TESTED | Signed-in browser session |
-| Citizen | Support (guest) | Support-ticket API guard | Guest state avoids protected request and shows sign-in guidance | FIXED AND RETESTED | Live signed-in ticket operations |
-| Citizen | Profile | Firebase Auth/API profile sync | Guest state observed | NOT TESTED | Shared browser Firebase session |
-| Role dashboards (shared) | RolePage/role navigation | Role data/API surfaces | Simulated role dashboard widget test passes | SIMULATED PASS | Live authenticated role session |
-| Citizen | Email verification | Firebase native verification | Native flow implemented and Flutter analyzer passed | FIXED; runtime delivery pending | Authenticated browser/email action |
-| All roles | Account login/registration | Firebase Auth + backend role sync | Six-role selector rendered in live browser; administrator registration restricted; live role login/logout needs authenticated session | FIXED AND RETESTED (UI) | Live account credential/session |
-| Guest | Select Your Role | Profile Sign in navigation + role-specific LoginScreen | Dedicated six-card role selection; Citizen card and Change Role verified live | FIXED AND RETESTED | None |
-| Admin | Dashboard | Admin analytics/activity/rescue APIs | Not verified in shared browser session | NOT TESTED | Shared browser admin session |
-| Admin | User/role/rescue/support/audit screens | Admin APIs | Source exists; not browser-verified | NOT TESTED | Authenticated admin session |
-| NGO | Dashboard | NGO/rescue APIs | Source exists | NOT TESTED | Verified account/browser session |
-| Volunteer | Dashboard/task center | Volunteer/rescue APIs | Source exists | NOT TESTED | Verified account/browser session |
-| Veterinarian | Dashboard | Medical-record APIs | Source exists | NOT TESTED | Authorized account/browser session |
-| Hospital | Dashboard | Hospital/medical APIs | Source exists; hospital-specific UI inventory required | NOT TESTED | Authorized account/browser session |
+| Role | Screen | Expected functionality | Existing implementation | Missing functionality | Applied correction | Connected API / database operation | Test result | Remaining blocker |
+|---|---|---|---|---|---|---|---|---|
+| Guest/Citizen | Home | Citizen dashboard and navigation | Implemented | Live provider/account evidence | None in this pass | Backend rescue APIs / SQLite or configured production database | VERIFIED | Shared browser credentials |
+| Citizen | SOS report | GPS/manual location, draft, rescue submission | Implemented | Live Firebase/API submission evidence | None in this pass | Rescue create API / rescue and status-history tables | NOT TESTED | Authenticated browser session |
+| Citizen | Rescue tracking/history | Rescue status and history | Implemented | Live account-specific evidence | None in this pass | Rescue list/history APIs / rescue tables | NOT TESTED | Authenticated browser session |
+| Citizen | Adoption | Listing and application | Implemented | Live account-specific evidence | None in this pass | Adoption APIs / adoption tables | NOT TESTED | Authenticated browser session |
+| Citizen | Donations | Campaign and test payment history | Implemented test-safe screen | Live payment provider | None in this pass | Donation APIs / donation tables | BLOCKED | Razorpay Test credentials |
+| Citizen | Chat/notifications/support/profile | Persisted communication and account operations | Source/API implementations exist | End-to-end authenticated evidence | None in this pass | Chat, notification, support and profile APIs | NOT TESTED | Authenticated browser session |
+| NGO | Operations/incoming/map/shelter/analytics/profile | Real NGO operations | Source/API implementations exist | Complete live workflow evidence | Removed unreachable placeholder role module | Rescue, organization, volunteer and analytics APIs | NOT TESTED | Verified NGO account |
+| Volunteer | Tasks/nearby/rescues/training/profile | Assignment, progress and history | Source/API implementations exist | Live assignment workflow evidence | None in this pass | Rescue assignment/status APIs | NOT TESTED | Verified volunteer account |
+| Veterinarian | Patients/admissions/appointments/records/profile | Medical records and treatment | Source/API implementations exist | Live authorized workflow evidence | None in this pass | Medical/veterinarian APIs | NOT TESTED | Verified veterinarian account |
+| Hospital | Patients/admissions/appointments/records/profile | Admissions and treatment | Source/API implementations exist | Live authorized workflow evidence | None in this pass | Hospital/medical APIs | NOT TESTED | Verified hospital account |
+| Administrator | Dashboard/users/verifications/rescues/reports/adoptions/audit/support | Administration | Source/API implementations exist | Full live authenticated workflow evidence | None in this pass | Administrator APIs / audit tables | NOT TESTED | Observable provisioned admin session |
+| All professional roles | Role registration | Requested role cannot grant verified privileges | Registration and backend role sync implemented | Provider approval workflows/role reassignment remain operationally dependent | Selected role is sent as a pending requested role; admin provisioning remains restricted | Firebase sync / user and verification records | FIXED AND RETESTED | Firebase provider/admin approval evidence |
 

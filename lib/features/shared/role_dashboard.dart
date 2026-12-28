@@ -65,69 +65,6 @@ class RolePage extends StatelessWidget {
   }
 }
 
-class RoleModuleScreen extends StatelessWidget {
-  const RoleModuleScreen({super.key, required this.role, required this.module});
-
-  final String role;
-  final String module;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(module)),
-    body: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.cloud_off_outlined,
-                size: 44,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              const SizedBox(height: 14),
-              Text(
-                '$role • $module',
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'This section is not implemented yet. It shows no sample records and performs no simulated actions.',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 18),
-              OutlinedButton.icon(
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (context) => AlertDialog(
-                    title: const Text('Operation unavailable'),
-                    content: const Text(
-                      'This screen has no connected workflow yet. Ask an administrator to configure the required service before using it.',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Close'),
-                      ),
-                    ],
-                  ),
-                ),
-                icon: const Icon(Icons.info_outline),
-                label: const Text('Why is this unavailable?'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 class MetricCard extends StatelessWidget {
   const MetricCard(this.label, this.value, this.icon, this.color, {super.key});
   final String label;
