@@ -128,12 +128,14 @@ class _HospitalWorkspaceState extends State<HospitalWorkspace> {
 
   Future<void> _updateAppointment(
     Map<String, dynamic> appointment,
-    String status,
-  ) async {
+    String status, {
+    DateTime? scheduledAt,
+  }) async {
     try {
       await ApiClient.fromEnvironment().updateAppointment(
         appointmentId: appointment['id'].toString(),
         status: status,
+        scheduledAt: scheduledAt,
       );
       await _load();
       if (!mounted) return;
@@ -146,6 +148,35 @@ class _HospitalWorkspaceState extends State<HospitalWorkspace> {
         SnackBar(content: Text('Could not update appointment: $error')),
       );
     }
+  }
+
+  Future<void> _rescheduleAppointment(
+    Map<String, dynamic> appointment,
+  ) async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: DateTime.tryParse(
+            appointment['scheduled_at']?.toString() ?? '',
+          )?.toLocal() ??
+          DateTime.now().add(const Duration(days: 1)),
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (date == null) return;
+    final existing = DateTime.tryParse(
+      appointment['scheduled_at']?.toString() ?? '',
+    )?.toLocal();
+    await _updateAppointment(
+      appointment,
+      'rescheduled',
+      scheduledAt: DateTime(
+        date.year,
+        date.month,
+        date.day,
+        existing?.hour ?? 10,
+        existing?.minute ?? 0,
+      ),
+    );
   }
 
   List<Map<String, dynamic>> get _admissions => _rescues.where((rescue) {
@@ -244,6 +275,14 @@ class _HospitalWorkspaceState extends State<HospitalWorkspace> {
                               onPressed: () =>
                                   _updateAppointment(appointment, 'accepted'),
                               icon: const Icon(Icons.check_circle_outline),
+                            ),
+                          if (appointment['status'] == 'scheduled' ||
+                              appointment['status'] == 'accepted')
+                            IconButton(
+                              tooltip: 'Reschedule',
+                              onPressed: () =>
+                                  _rescheduleAppointment(appointment),
+                              icon: const Icon(Icons.edit_calendar_outlined),
                             ),
                           if (appointment['status'] != 'cancelled' &&
                               appointment['status'] != 'completed')

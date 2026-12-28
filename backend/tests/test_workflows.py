@@ -122,13 +122,6 @@ def test_veterinarian_appointment_accept_reschedule_complete_and_cross_owner_rej
         assert completed.status_code == 200
         assert completed.json()["status"] == "completed"
 
-        cancelled = client.patch(
-            f"/api/v1/appointments/{appointment_id}",
-            params={"status": "cancelled", "reason": "Controlled cancellation"},
-        )
-        assert cancelled.status_code == 200
-        assert cancelled.json()["status"] == "cancelled"
-
         citizen_uid, citizen = _user(db)
         app.dependency_overrides[require_role] = lambda: (
             citizen_uid,
@@ -146,6 +139,43 @@ def test_veterinarian_appointment_accept_reschedule_complete_and_cross_owner_rej
         db.query(Appointment).filter_by(animal_id="lifecycle-animal").delete()
         db.delete(veterinarian)
         db.delete(user)
+        db.commit()
+        db.close()
+
+
+def test_unassigned_volunteer_cannot_update_rescue_status():
+    db = SessionLocal()
+    volunteer_uid, volunteer_user = _user(db, UserRole.VOLUNTEER)
+    volunteer = Volunteer(
+        user_id=volunteer_user.id,
+        available=True,
+        verification_status="approved",
+    )
+    db.add(volunteer)
+    rescue = Rescue(
+        public_id=f"PS-UNASSIGNED-{uuid4().hex[:8].upper()}",
+        animal="Cat",
+        emergency="Controlled unassigned rescue",
+    )
+    db.add(rescue)
+    db.commit()
+    db.refresh(rescue)
+    app.dependency_overrides[require_role] = lambda: (
+        volunteer_uid,
+        UserRole.VOLUNTEER,
+    )
+    try:
+        forbidden = client.patch(
+            f"/api/v1/rescues/{rescue.id}/status",
+            json={"status": "EN_ROUTE"},
+        )
+        assert forbidden.status_code == 403
+    finally:
+        app.dependency_overrides.pop(require_role, None)
+        db.query(RescueStatusHistory).filter_by(rescue_id=rescue.id).delete()
+        db.delete(rescue)
+        db.delete(volunteer)
+        db.delete(volunteer_user)
         db.commit()
         db.close()
 

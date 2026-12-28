@@ -255,11 +255,6 @@ class ProfileScreen extends StatelessWidget {
                   },
                 ),
               ),
-              const ListTile(
-                leading: Icon(Icons.language_outlined),
-                title: Text('Language'),
-                trailing: Text('Localization unavailable'),
-              ),
               ListTile(
                 leading: const Icon(Icons.notifications_outlined),
                 title: const Text('Push notifications'),

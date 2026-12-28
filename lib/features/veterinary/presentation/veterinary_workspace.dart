@@ -163,6 +163,35 @@ class _VeterinaryWorkspaceState extends State<VeterinaryWorkspace> {
     }
   }
 
+  Future<void> _rescheduleAppointment(
+    Map<String, dynamic> appointment,
+  ) async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: DateTime.tryParse(
+            appointment['scheduled_at']?.toString() ?? '',
+          )?.toLocal() ??
+          DateTime.now().add(const Duration(days: 1)),
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (date == null) return;
+    final existing = DateTime.tryParse(
+      appointment['scheduled_at']?.toString() ?? '',
+    )?.toLocal();
+    await _updateAppointment(
+      appointment,
+      'rescheduled',
+      scheduledAt: DateTime(
+        date.year,
+        date.month,
+        date.day,
+        existing?.hour ?? 10,
+        existing?.minute ?? 0,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final admissions = _rescues.where((rescue) {
@@ -225,6 +254,14 @@ class _VeterinaryWorkspaceState extends State<VeterinaryWorkspace> {
                               onPressed: () =>
                                   _updateAppointment(appointment, 'accepted'),
                               icon: const Icon(Icons.check_circle_outline),
+                            ),
+                          if (appointment['status'] == 'scheduled' ||
+                              appointment['status'] == 'accepted')
+                            IconButton(
+                              tooltip: 'Reschedule',
+                              onPressed: () =>
+                                  _rescheduleAppointment(appointment),
+                              icon: const Icon(Icons.edit_calendar_outlined),
                             ),
                           if (appointment['status'] == 'scheduled' ||
                               appointment['status'] == 'accepted')

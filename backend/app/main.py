@@ -816,10 +816,84 @@ def update_rescue_status(
     assignment = db.scalar(
         select(RescueAssignment).where(RescueAssignment.rescue_id == rescue.id)
     )
+    actor_user = (
+        authenticated_user(identity, db)
+        if role != UserRole.ADMINISTRATOR
+        else None
+    )
+    if role == UserRole.VOLUNTEER:
+        if actor_user is None:
+            raise HTTPException(403, "Active Firebase profile required")
+        volunteer = db.scalar(
+            select(Volunteer).where(Volunteer.user_id == actor_user.id)
+        )
+        if (
+            assignment is None
+            or volunteer is None
+            or assignment.volunteer_id != volunteer.id
+        ):
+            raise HTTPException(403, "Rescue is assigned to another volunteer")
+    elif role == UserRole.NGO:
+        organization = (
+            db.get(Organization, assignment.organization_id)
+            if assignment
+            else None
+        )
+        if organization is None or organization.owner_user_id != actor_user.id:
+            raise HTTPException(403, "Rescue is assigned to another organization")
+    elif role == UserRole.HOSPITAL:
+        hospital = db.scalar(
+            select(Hospital).where(Hospital.owner_user_id == actor_user.id)
+        )
+        if (
+            assignment is None
+            or hospital is None
+            or assignment.hospital_id != hospital.id
+        ):
+            raise HTTPException(403, "Rescue is assigned to another hospital")
+    elif role == UserRole.VETERINARIAN:
+        veterinarian = db.scalar(
+            select(Veterinarian).where(Veterinarian.user_id == actor_user.id)
+        )
+        if (
+            assignment is None
+            or veterinarian is None
+            or assignment.veterinarian_id != veterinarian.id
+        ):
+            raise HTTPException(403, "Rescue is assigned to another veterinarian")
     try:
         new_status = RescueStatus(payload.status.upper())
     except ValueError:
         raise HTTPException(422, "Invalid rescue status")
+
+    role_allowed_statuses = {
+        UserRole.NGO: {
+            RescueStatus.NGO_NOTIFIED,
+            RescueStatus.REJECTED,
+            RescueStatus.CANCELLED,
+        },
+        UserRole.VOLUNTEER: {
+            RescueStatus.EN_ROUTE,
+            RescueStatus.ARRIVED,
+            RescueStatus.RESCUED,
+            RescueStatus.HOSPITAL_ADMITTED,
+            RescueStatus.CANCELLED,
+        },
+        UserRole.HOSPITAL: {
+            RescueStatus.HOSPITAL_ADMITTED,
+            RescueStatus.UNDER_TREATMENT,
+            RescueStatus.RECOVERING,
+            RescueStatus.CANCELLED,
+        },
+        UserRole.VETERINARIAN: {
+            RescueStatus.UNDER_TREATMENT,
+            RescueStatus.RECOVERING,
+            RescueStatus.REHABILITATED,
+            RescueStatus.COMPLETED,
+        },
+    }
+    if role != UserRole.ADMINISTRATOR and new_status not in role_allowed_statuses.get(role, set()):
+        raise HTTPException(403, "Role is not authorized for this rescue status")
 
     if new_status == RescueStatus.CANCELLED and not (
         payload.note and payload.note.strip()
@@ -2540,9 +2614,29 @@ def create_medical_record(
     user = authenticated_user(identity, db)
     if identity[1] not in {UserRole.VETERINARIAN, UserRole.ADMINISTRATOR}:
         raise HTTPException(403, "Only an authorized veterinarian may create medical records")
+    veterinarian_profile = (
+        db.scalar(select(Veterinarian).where(Veterinarian.user_id == user.id))
+        if identity[1] == UserRole.VETERINARIAN
+        else None
+    )
+    if identity[1] == UserRole.VETERINARIAN:
+        if (
+            veterinarian_profile is None
+            or not veterinarian_profile.active
+            or veterinarian_profile.verification_status != "approved"
+        ):
+            raise HTTPException(403, "Approved active veterinarian profile required")
+    if hospital_id:
+        hospital = db.get(Hospital, hospital_id)
+        if (
+            hospital is None
+            or not hospital.active
+            or hospital.verification_status != "approved"
+        ):
+            raise HTTPException(404, "Approved active hospital not found")
     item = MedicalRecord(
         animal_id=animal_id,
-        veterinarian_id=user.id,
+        veterinarian_id=veterinarian_profile.id if veterinarian_profile else user.id,
         hospital_id=hospital_id,
         diagnosis=diagnosis,
         treatment=treatment,
@@ -2569,8 +2663,12 @@ def update_medical_record(
     user = authenticated_user(identity, db)
     if identity[1] not in {UserRole.VETERINARIAN, UserRole.ADMINISTRATOR}:
         raise HTTPException(403, "Veterinarian or administrator role required")
-    if item.veterinarian_id != user.id and identity[1] != UserRole.ADMINISTRATOR:
-        raise HTTPException(403, "Medical record belongs to another veterinarian")
+    if identity[1] == UserRole.VETERINARIAN:
+        profile = db.scalar(
+            select(Veterinarian).where(Veterinarian.user_id == user.id)
+        )
+        if profile is None or item.veterinarian_id not in {profile.id, user.id}:
+            raise HTTPException(403, "Medical record belongs to another veterinarian")
     if recovery_status not in {"under_treatment", "recovering", "rehabilitated", "discharged"}:
         raise HTTPException(422, "Invalid recovery status")
     item.recovery_status = recovery_status
@@ -2726,6 +2824,19 @@ def update_appointment(
     }
     if normalized_status not in allowed_statuses:
         raise HTTPException(422, "Invalid appointment status")
+    appointment_allowed_transitions = {
+        "scheduled": {"accepted", "rejected", "rescheduled", "cancelled"},
+        "accepted": {"rescheduled", "cancelled", "completed"},
+        "rejected": set(),
+        "rescheduled": {"accepted", "rejected", "cancelled", "completed"},
+        "cancelled": set(),
+        "completed": set(),
+    }
+    if normalized_status not in appointment_allowed_transitions.get(item.status, set()):
+        raise HTTPException(
+            409,
+            f"Cannot transition appointment from {item.status} to {normalized_status}",
+        )
     if normalized_status == "rescheduled" and scheduled_at is None:
         raise HTTPException(422, "A new scheduled time is required")
     if normalized_status in {"rejected", "cancelled"} and reason is not None:
@@ -2879,7 +2990,24 @@ def list_medical_records(
     if animal_id:
         statement = statement.where(MedicalRecord.animal_id == animal_id)
     if identity[1] == UserRole.VETERINARIAN:
-        statement = statement.where(MedicalRecord.veterinarian_id == user.id)
+        profile = db.scalar(
+            select(Veterinarian).where(Veterinarian.user_id == user.id)
+        )
+        if profile is None:
+            return []
+        statement = statement.where(
+            or_(
+                MedicalRecord.veterinarian_id == profile.id,
+                MedicalRecord.veterinarian_id == user.id,
+            )
+        )
+    elif identity[1] == UserRole.HOSPITAL:
+        hospital = db.scalar(
+            select(Hospital).where(Hospital.owner_user_id == user.id)
+        )
+        if hospital is None:
+            return []
+        statement = statement.where(MedicalRecord.hospital_id == hospital.id)
     items = db.scalars(statement.order_by(desc(MedicalRecord.created_at))).all()
     return [{"id": item.id, "animal_id": item.animal_id,
              "veterinarian_id": item.veterinarian_id, "diagnosis": item.diagnosis,
