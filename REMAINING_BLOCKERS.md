@@ -4,6 +4,9 @@ Status values: VERIFIED, FIXED AND RETESTED, BLOCKED, NOT TESTED.
 
 | Blocker | Status | Required action |
 |---|---|---|
+| Render account authorization | BLOCKED | Sign in to the intended Render account, complete SSO if applicable, and share the Render dashboard tab |
+| Resend key HTTP 403 | BLOCKED | https://resend.com/api-keys — verify/replace `RESEND_API_KEY`, domain/permission scope, then use a supported verification endpoint |
+| YOLO runtime | VERIFIED | Ultralytics 8.4.264 installed and configured local model loaded successfully |
 | Firebase authenticated browser/device sessions | NOT TESTED | Provide an observable isolated test session or browser share |
 | Verified professional role approvals | BLOCKED | Administrator approval and provider configuration |
 | Razorpay Test Mode | BLOCKED | Add Test Mode credentials and approved integration configuration |
