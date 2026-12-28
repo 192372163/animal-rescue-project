@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/firebase_auth_service.dart';
 import '../../../core/location/current_location_service.dart';
@@ -880,7 +882,7 @@ class _AdoptionScreenState extends State<AdoptionScreen> {
               ),
             ),
           if (!_loading && _error == null && _listings.isEmpty)
-            const Card(
+            Card(
               child: Padding(
                 padding: EdgeInsets.all(16),
                 child: Text('No adoptable animals are currently listed.'),
@@ -1043,6 +1045,7 @@ class DonationsScreen extends StatefulWidget {
 }
 
 class _DonationsScreenState extends State<DonationsScreen> {
+  static const String _upiId = '9949881730-2@ybl';
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _campaigns = const [];
@@ -1085,53 +1088,60 @@ class _DonationsScreenState extends State<DonationsScreen> {
     }
   }
 
-  Future<void> _registerTestOrder(Map<String, dynamic> campaign) async {
-    final controller = TextEditingController(text: '100');
-    final amountText = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Register Test donation'),
-        content: TextField(
-          controller: controller,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Test amount',
-            suffixText: 'currency units',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Register order'),
-          ),
-        ],
-      ),
+  Future<void> _copyUpiId() async {
+    await Clipboard.setData(const ClipboardData(text: _upiId));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('UPI ID copied.')),
     );
-    controller.dispose();
-    final amount = double.tryParse(amountText ?? '');
-    if (amount == null || amount <= 0) return;
-    try {
-      final order = await ApiClient.fromEnvironment().registerDonationOrder(
-        campaignId: campaign['id'].toString(),
-        amount: amount,
-      );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Test order registered: ${order['order_id']}. No real payment was processed.',
+  }
+
+  Future<void> _openUpiApp(Map<String, dynamic> campaign) async {
+    final amount = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        final controller = TextEditingController();
+        return AlertDialog(
+          title: const Text('Donate by UPI'),
+          content: TextField(
+            controller: controller,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Donation amount',
+              prefixText: '₹ ',
+            ),
           ),
-        ),
-      );
-      await _load();
-    } catch (error) {
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, controller.text.trim()),
+              child: const Text('Open UPI app'),
+            ),
+          ],
+        );
+      },
+    );
+    final parsedAmount = double.tryParse(amount ?? '');
+    if (parsedAmount == null || parsedAmount <= 0) return;
+
+    final uri = Uri.parse(
+      'upi://pay'
+      '?pa=${Uri.encodeComponent(_upiId)}'
+      '&pn=${Uri.encodeComponent('PawSOS')}'
+      '&am=${Uri.encodeComponent(parsedAmount.toStringAsFixed(2))}'
+      '&cu=INR'
+      '&tn=${Uri.encodeComponent(campaign['title']?.toString() ?? 'Animal rescue donation')}',
+    );
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not register test order: $error')),
+        const SnackBar(
+          content: Text('No UPI app available. Copy the UPI ID instead.'),
+        ),
       );
     }
   }
@@ -1151,12 +1161,15 @@ class _DonationsScreenState extends State<DonationsScreen> {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Card(
+        Card(
           child: ListTile(
-            leading: Icon(Icons.security_outlined),
-            title: Text('Razorpay Test Mode'),
-            subtitle: Text(
-              'No real checkout or payment is initiated here. Test orders remain unverified until server-side signature verification succeeds.',
+            leading: Icon(Icons.qr_code_2_rounded),
+            title: Text('UPI donation'),
+            subtitle: Text('UPI ID: $_upiId'),
+            trailing: IconButton(
+              tooltip: 'Copy UPI ID',
+              onPressed: _copyUpiId,
+              icon: Icon(Icons.copy_rounded),
             ),
           ),
         ),
@@ -1175,8 +1188,8 @@ class _DonationsScreenState extends State<DonationsScreen> {
                 'Raised ${campaign['raised_amount']} / ${campaign['target_amount']}',
               ),
               trailing: TextButton(
-                onPressed: () => _registerTestOrder(campaign),
-                child: const Text('Test order'),
+                onPressed: () => _openUpiApp(campaign),
+                child: const Text('Donate'),
               ),
             ),
           ),
@@ -1187,7 +1200,7 @@ class _DonationsScreenState extends State<DonationsScreen> {
         ),
         if (!_loading && _donations.isEmpty)
           const Card(
-            child: ListTile(title: Text('No donations or test orders')),
+            child: ListTile(title: Text('No UPI donation history')),
           ),
         for (final donation in _donations)
           Card(

@@ -9,7 +9,6 @@ Status values: VERIFIED, FIXED AND RETESTED, BLOCKED, NOT TESTED.
 | YOLO runtime | VERIFIED | Ultralytics 8.4.264 installed and configured local model loaded successfully |
 | Firebase authenticated browser/device sessions | NOT TESTED | Provide an observable isolated test session or browser share |
 | Verified professional role approvals | BLOCKED | Administrator approval and provider configuration |
-| Razorpay Test Mode | BLOCKED | Add Test Mode credentials and approved integration configuration |
 | Resend delivery | BLOCKED | Verify live credentials/domain and send implementation |
 | FCM browser/device delivery | BLOCKED | Configure VAPID/device permissions and Firebase messaging |
 | Cloudinary, Upstash and YOLO | BLOCKED | Provide credentials/local services and verify configuration |

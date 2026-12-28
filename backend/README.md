@@ -74,6 +74,6 @@ registration always creates Citizen profiles.
 
 ## External integrations
 
-Cloudinary, Razorpay, Resend, Redis, WebSockets, and AI inference still require provider
+Cloudinary, Resend, Redis, WebSockets, and AI inference still require provider
 credentials and have no fabricated success behavior. Firebase Web Push additionally needs
 the public VAPID key supplied to the Flutter Web build.

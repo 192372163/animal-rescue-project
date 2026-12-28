@@ -20,7 +20,7 @@
 | Firebase authentication UI | Integration pending | Provider Flutter SDK and credentials required |
 | PostgreSQL/PostGIS | Docker support | Actual Supabase/PostGIS operation pending credentials |
 | Cloudinary uploads | Integration pending | SDK dependency present; secrets and upload contracts required |
-| Razorpay | Integration pending | No provider credentials or checkout SDK |
+| UPI donations | Implemented | Uses UPI ID `9949881730-2@ybl`; external payment confirmation is not claimed |
 | AI detection | Integration pending | Model and provider adapter required |
 | WebSockets/chat | Integration pending | Redis and authenticated routing required |
 | FCM push | Integration pending | Firebase credentials required |
@@ -41,7 +41,6 @@
 | Production startup validation | Implemented and verified | Production rejects missing PostgreSQL/Firebase configuration |
 | Secure HTTP headers | Implemented | Content type, frame, referrer and permissions headers |
 | Alembic/PostgreSQL migration environment | Implemented | DATABASE_URL-driven migration environment |
-| Razorpay signature verification | Implemented; credentials blocked | HMAC-SHA256 verification with configuration-gated live behavior |
 | GitHub Actions CI | Implemented | Backend tests, Flutter analyze and Flutter tests |
 | Localization | Integration pending | String catalogs required |
 | Android/iOS production signing | External credential/blocker | Keystore and Apple signing required |

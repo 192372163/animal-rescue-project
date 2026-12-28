@@ -180,32 +180,6 @@ class ApiClient {
     ];
   }
 
-  Future<Map<String, dynamic>> registerDonationOrder({
-    required String campaignId,
-    required double amount,
-  }) async {
-    final response = await dio.post<Map<String, dynamic>>(
-      '/api/v1/donation-campaigns/$campaignId/orders',
-      queryParameters: {'amount': amount},
-    );
-    return response.data ?? const {};
-  }
-
-  Future<Map<String, dynamic>> verifyDonation({
-    required String orderId,
-    required String paymentId,
-    required String signature,
-  }) async {
-    final response = await dio.post<Map<String, dynamic>>(
-      '/api/v1/payments/verify',
-      queryParameters: {
-        'order_id': orderId,
-        'payment_id': paymentId,
-        'signature': signature,
-      },
-    );
-    return response.data ?? const {};
-  }
 
   Future<Map<String, dynamic>> createSupportTicket({
     required String subject,

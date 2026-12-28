@@ -264,11 +264,11 @@ void main() {
     tester.view.resetDevicePixelRatio();
   });
 
-  testWidgets('donations show a safe test-mode screen', (tester) async {
+  testWidgets('donations show UPI payment details', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: DonationsScreen()));
     expect(find.text('Donations'), findsOneWidget);
-    expect(find.text('Razorpay Test Mode'), findsOneWidget);
-    expect(find.textContaining('No real checkout'), findsOneWidget);
+    expect(find.text('UPI donation'), findsOneWidget);
+    expect(find.textContaining('9949881730-2@ybl'), findsOneWidget);
     expect(find.text('Donation history'), findsOneWidget);
   });
 

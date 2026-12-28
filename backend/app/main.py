@@ -1,6 +1,4 @@
 import json
-import hashlib
-import hmac
 import math
 import csv
 import io
@@ -549,7 +547,7 @@ def integration_status():
     return {
         "firebase": bool(settings.firebase_project_id and settings.firebase_service_account_json),
         "cloudinary": bool(settings.cloudinary_cloud_name and settings.cloudinary_api_key and settings.cloudinary_api_secret),
-        "razorpay": bool(settings.razorpay_key_id and settings.razorpay_key_secret),
+        "upi": "9949881730-2@ybl",
         "resend": bool(settings.resend_api_key and settings.smtp_from),
         "redis": bool(settings.redis_url),
         "maps": bool(settings.map_provider_url or settings.geocoding_provider_url or settings.routing_provider_url),
@@ -557,137 +555,6 @@ def integration_status():
     }
 
 
-@app.post(f"{settings.api_prefix}/payments/verify")
-def verify_razorpay_payment(
-    order_id: str,
-    payment_id: str,
-    signature: str,
-    identity: tuple[str, UserRole] = Depends(require_role),
-):
-    if not settings.razorpay_key_secret:
-        raise HTTPException(503, "Razorpay Test Mode secret is not configured")
-    expected = hmac.new(
-        settings.razorpay_key_secret.encode("utf-8"),
-        f"{order_id}|{payment_id}".encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest()
-    if not hmac.compare_digest(expected, signature.strip()):
-        raise HTTPException(401, "Invalid Razorpay payment signature")
-    db = SessionLocal()
-    try:
-        actor_uid, role = identity
-        actor = db.scalar(select(User).where(User.firebase_uid == actor_uid))
-        if actor is None:
-            raise HTTPException(403, "Active PawSOS profile required")
-        record = db.scalar(
-            select(DonationRecord).where(
-                DonationRecord.provider_order_id == order_id
-            )
-        )
-        if record is None:
-            raise HTTPException(404, "Registered donation order not found")
-        if role != UserRole.ADMINISTRATOR and record.user_id != actor.id:
-            raise HTTPException(403, "Donation belongs to another user")
-        if record.status == "verified":
-            return {
-                "verified": True,
-                "donation_id": record.id,
-                "status": record.status,
-            }
-        record.provider_payment_id = payment_id
-        record.status = "verified"
-        campaign = db.get(DonationCampaign, record.campaign_id)
-        if campaign:
-            campaign.raised_amount = float(campaign.raised_amount or 0) + float(
-                record.amount
-            )
-        db.add(
-            AuditLog(
-                action="donation.verified",
-                resource_type="donation",
-                resource_id=record.id,
-                details=json.dumps(
-                    {"order_id": order_id, "payment_id": payment_id},
-                    sort_keys=True,
-                ),
-            )
-        )
-        db.commit()
-        db.refresh(record)
-        return {
-            "verified": True,
-            "donation_id": record.id,
-            "status": record.status,
-        }
-    finally:
-        db.close()
-
-
-@app.post(f"{settings.api_prefix}/payments/webhook")
-async def razorpay_payment_webhook(
-    request: Request,
-    x_razorpay_signature: str | None = Header(default=None),
-):
-    if not settings.razorpay_webhook_secret:
-        raise HTTPException(503, "Razorpay webhook secret is not configured")
-    raw_body = await request.body()
-    expected = hmac.new(
-        settings.razorpay_webhook_secret.encode("utf-8"),
-        raw_body,
-        hashlib.sha256,
-    ).hexdigest()
-    signature = (x_razorpay_signature or "").strip()
-    if not signature or not hmac.compare_digest(expected, signature):
-        raise HTTPException(401, "Invalid Razorpay webhook signature")
-    try:
-        payload = json.loads(raw_body.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise HTTPException(400, "Invalid Razorpay webhook payload") from error
-
-    event = str(payload.get("event") or "")
-    entity = (
-        payload.get("payload", {})
-        .get("payment", {})
-        .get("entity", {})
-        if isinstance(payload.get("payload"), dict)
-        else {}
-    )
-    order_id = entity.get("order_id")
-    payment_id = entity.get("id")
-    db = SessionLocal()
-    try:
-        record = (
-            db.scalar(
-                select(DonationRecord).where(
-                    DonationRecord.provider_order_id == str(order_id)
-                )
-            )
-            if order_id
-            else None
-        )
-        if record is None:
-            return {"accepted": True, "recorded": False}
-        if event in {"payment.failed", "payment.cancelled"}:
-            record.status = "failed"
-            record.provider_payment_id = str(payment_id) if payment_id else None
-        elif event in {"payment.authorized", "payment.pending"}:
-            record.status = "pending"
-            record.provider_payment_id = str(payment_id) if payment_id else None
-        elif event in {"payment.captured", "payment.verified"}:
-            if record.status != "verified":
-                record.status = "verified"
-                record.provider_payment_id = (
-                    str(payment_id) if payment_id else record.provider_payment_id
-                )
-                campaign = db.get(DonationCampaign, record.campaign_id)
-                if campaign:
-                    campaign.raised_amount = float(
-                        campaign.raised_amount or 0
-                    ) + float(record.amount)
-        db.commit()
-        return {"accepted": True, "recorded": True}
-    finally:
-        db.close()
 
 
 @app.post(f"{settings.api_prefix}/rescues", response_model=RescueOut, status_code=201)
@@ -1146,7 +1013,7 @@ def register_donation_order(
     user = authenticated_user(identity, db)
     from secrets import token_hex
 
-    order_id = f"test_order_{token_hex(10)}"
+    order_id = f"upi_intent_{token_hex(10)}"
     record = DonationRecord(
         campaign_id=campaign.id,
         user_id=user.id,
@@ -1161,8 +1028,8 @@ def register_donation_order(
         "donation_id": record.id,
         "order_id": record.provider_order_id,
         "amount": record.amount,
-        "test_mode": True,
-        "payment_secret_configured": bool(settings.razorpay_key_secret),
+        "upi_id": "9949881730-2@ybl",
+        "payment_confirmed": False,
     }
 
 

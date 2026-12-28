@@ -548,8 +548,9 @@ def test_donation_test_order_and_owner_history():
             params={"amount": 250},
         )
         assert ordered.status_code == 201, ordered.text
-        assert ordered.json()["test_mode"] is True
-        assert ordered.json()["order_id"].startswith("test_order_")
+        assert ordered.json()["upi_id"] == "9949881730-2@ybl"
+        assert ordered.json()["payment_confirmed"] is False
+        assert ordered.json()["order_id"].startswith("upi_intent_")
 
         history = client.get("/api/v1/donations")
         assert history.status_code == 200

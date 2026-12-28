@@ -485,41 +485,12 @@ def test_duplicate_rescue_acceptance_is_conflict():
         db.close()
 
 
-def test_payment_verification_never_marks_unverified_records_successful(
-    monkeypatch,
-):
-    monkeypatch.setattr(settings, "razorpay_key_secret", "test-secret")
-    db = SessionLocal()
-    before = db.query(DonationRecord).count()
-    response = client.post(
-        "/api/v1/payments/verify",
-        params={
-            "order_id": "order-test",
-            "payment_id": "payment-test",
-            "signature": "invalid",
-        },
-    )
-    assert response.status_code == 401
-    assert db.query(DonationRecord).count() == before
-    db.close()
-
-
 def test_profile_and_support_routes_require_authenticated_profile():
     profile = client.get("/api/v1/users/me")
     assert profile.status_code == 401
 
     support = client.get("/api/v1/support-tickets")
     assert support.status_code == 401
-
-
-def test_razorpay_webhook_requires_configured_secret(monkeypatch):
-    monkeypatch.setattr(settings, "razorpay_webhook_secret", "")
-    response = client.post(
-        "/api/v1/payments/webhook",
-        content=b"{}",
-        headers={"x-razorpay-signature": "invalid"},
-    )
-    assert response.status_code == 503
 
 
 def test_reverse_geocoding_returns_provider_address(monkeypatch):
