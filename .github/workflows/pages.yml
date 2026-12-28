@@ -18,7 +18,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -31,7 +31,7 @@ jobs:
             --base-href="/${{ github.event.repository.name }}/" \
             --dart-define=PAWSOS_API_BASE_URL="$PAWSOS_API_BASE_URL" \
             --dart-define=PAWSOS_FIREBASE_CONFIGURED=true
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: build/web
 
