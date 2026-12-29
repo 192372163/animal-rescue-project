@@ -4,13 +4,17 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:pawsos/app/app.dart';
 import 'package:pawsos/core/api/api_client.dart';
 import 'package:pawsos/core/api/authentication_error_message.dart';
+import 'package:pawsos/core/configuration/app_configuration.dart';
+import 'package:pawsos/core/location/current_location_service.dart';
 import 'package:pawsos/core/models/location_selection.dart';
 import 'package:pawsos/core/validation/form_validators.dart';
 import 'package:pawsos/features/maps/presentation/rescue_map_screen.dart';
 import 'package:pawsos/features/home/presentation/home_screen.dart';
+import 'package:pawsos/features/rescues/presentation/my_rescues_screen.dart';
 import 'package:pawsos/features/sos/presentation/sos_screen.dart';
 import 'package:pawsos/features/services/presentation/feature_screens.dart';
 import 'package:pawsos/features/shared/role_dashboard.dart';
@@ -30,6 +34,33 @@ void main() {
   test('API client refuses requests until a backend URL is configured', () {
     final client = ApiClient(baseUri: null, tokenProvider: () async => null);
     expect(() => client.dio, throwsA(isA<BackendUnavailableException>()));
+    expect(client.isConfigured, isFalse);
+  });
+
+  test('API configuration rejects missing and unsafe production URLs', () {
+    final missing = AppConfiguration.fromValue(' ');
+    expect(missing.apiBaseUri, isNull);
+    expect(missing.apiConfigurationError, contains('PAWSOS_API_BASE_URL'));
+
+    final insecure = AppConfiguration.fromValue('http://api.example.com');
+    expect(insecure.apiBaseUri, isNull);
+    expect(insecure.apiConfigurationError, contains('HTTPS'));
+
+    final valid = AppConfiguration.fromValue('https://api.example.com/');
+    expect(valid.apiBaseUri, Uri.parse('https://api.example.com/'));
+    expect(valid.apiConfigurationError, isNull);
+  });
+
+  test('unreachable backend errors are actionable', () {
+    final error = DioException(
+      requestOptions: RequestOptions(path: '/health'),
+      type: DioExceptionType.connectionError,
+    );
+
+    expect(
+      backendErrorMessage(error),
+      contains('PawSOS server could not be reached'),
+    );
   });
 
   test(
@@ -70,13 +101,15 @@ void main() {
           subtitle: 'Controlled role test',
           cards: [
             MetricCard('Assigned', '3', Icons.assignment_outlined, Colors.teal),
-            MetricCard('Available', 'Yes', Icons.check_circle_outline, Colors.green),
+            MetricCard(
+              'Available',
+              'Yes',
+              Icons.check_circle_outline,
+              Colors.green,
+            ),
           ],
           sections: [
-            (
-              'Current tasks',
-              ['Controlled rescue 1', 'Controlled rescue 2'],
-            ),
+            ('Current tasks', ['Controlled rescue 1', 'Controlled rescue 2']),
           ],
         ),
       ),
@@ -87,9 +120,7 @@ void main() {
   });
 
   testWidgets('role selection exposes all role cards', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: RoleSelectionScreen()),
-    );
+    await tester.pumpWidget(const MaterialApp(home: RoleSelectionScreen()));
     await tester.pumpAndSettle();
     expect(find.text('Citizen'), findsOneWidget);
     expect(find.text('Volunteer'), findsOneWidget);
@@ -100,9 +131,7 @@ void main() {
   });
 
   testWidgets('role cards open corresponding login workflow', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: RoleSelectionScreen()),
-    );
+    await tester.pumpWidget(const MaterialApp(home: RoleSelectionScreen()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Organization / NGO'));
     await tester.pumpAndSettle();
@@ -167,20 +196,30 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Choose location'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
+    expect(find.text('Use this location'), findsOneWidget);
+    await tester.tap(find.text('Use this location'));
+    await tester.pumpAndSettle();
     expect(find.text('Current location · 12.97160, 77.59460'), findsOneWidget);
   });
 
   testWidgets('home location chooser opens a searchable picker with back nav', (
     tester,
   ) async {
+    var locationAttempts = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: CitizenHome(
-            locationProvider: () async =>
-                throw StateError('Test location permission denied'),
+            locationProvider: () async {
+              locationAttempts++;
+              throw const CurrentLocationException(
+                LocationProblem.permissionDenied,
+                'Test location permission denied',
+              );
+            },
           ),
         ),
       ),
@@ -193,29 +232,55 @@ void main() {
     expect(find.text('Search address or place'), findsOneWidget);
     expect(find.byType(BackButton), findsOneWidget);
     expect(find.text('Use this location'), findsNothing);
+    expect(find.text('Retry GPS'), findsOneWidget);
+    expect(locationAttempts, 1);
+
+    await tester.tap(find.text('Retry GPS'));
+    await tester.pumpAndSettle();
+    expect(locationAttempts, 2);
   });
 
   testWidgets(
     'location picker supports selecting a point directly on the map',
     (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
       LocationSelection? selectedLocation;
       await tester.pumpWidget(
         MaterialApp(
           home: RescueMapScreen(
             selectLocation: true,
-            locationProvider: () async =>
-                throw StateError('Test location permission denied'),
+            locationProvider: () async => throw const CurrentLocationException(
+              LocationProblem.permissionDenied,
+              'Location permission was not granted. The fallback map is not '
+              'your current location.',
+            ),
             onLocationSelected: (location) => selectedLocation = location,
           ),
         ),
       );
       await tester.pump();
 
+      final map = tester.widget<FlutterMap>(find.byType(FlutterMap));
+      expect(map.options.initialCenter, const LatLng(0, 0));
+      expect(
+        find.textContaining('fallback map is not your current location'),
+        findsOneWidget,
+      );
+      expect(find.text('Retry GPS'), findsOneWidget);
+      expect(find.text('Open settings'), findsOneWidget);
+
       await tester.tapAt(tester.getCenter(find.byType(FlutterMap)));
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('Use this location'), findsOneWidget);
       await tester.tap(find.text('Use this location'));
       expect(selectedLocation?.label, startsWith('Map location ('));
+      expect(selectedLocation?.latitude, isNot(20.5937));
+      expect(selectedLocation?.longitude, isNot(78.9629));
     },
   );
 
@@ -244,6 +309,75 @@ void main() {
     await tester.tap(find.text('Use this location'));
     expect(selectedLocation?.latitude, location.latitude);
     expect(selectedLocation?.longitude, location.longitude);
+    final markerLayer = tester.widget<MarkerLayer>(find.byType(MarkerLayer));
+    expect(
+      markerLayer.markers.any(
+        (marker) => marker.point == const LatLng(12.9716, 77.5946),
+      ),
+      isTrue,
+    );
+  });
+
+  testWidgets('rescue history refreshes automatically every 30 seconds', (
+    tester,
+  ) async {
+    var loads = 0;
+    Future<List<Map<String, dynamic>>> loadRescues() async {
+      loads++;
+      return [
+        {
+          'public_id': 'PS-TEST-1',
+          'animal': 'Dog',
+          'emergency': 'Injury',
+          'status': 'SUBMITTED',
+          'location_text': 'Test location',
+        },
+      ];
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(home: MyRescuesScreen(rescueLoader: loadRescues)),
+    );
+    await tester.pumpAndSettle();
+    expect(loads, 1);
+    expect(find.textContaining('SUBMITTED'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump();
+    expect(loads, 2);
+  });
+
+  testWidgets('home rescue updates poll and preserve their readable status', (
+    tester,
+  ) async {
+    var loads = 0;
+    Future<List<Map<String, dynamic>>> loadRescues() async {
+      loads++;
+      return [
+        {'public_id': 'PS-HOME-1', 'animal': 'Cat', 'status': 'EN_ROUTE'},
+      ];
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(home: CitizenHome(rescueLoader: loadRescues)),
+    );
+    await tester.pumpAndSettle();
+    expect(loads, 1);
+    expect(find.textContaining('PS-HOME-1 • Cat • EN_ROUTE'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump();
+    expect(loads, 2);
+  });
+
+  testWidgets('rescue history explains when the API URL is missing', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: MyRescuesScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('PAWSOS_API_BASE_URL'), findsOneWidget);
+    expect(find.textContaining('DioException'), findsNothing);
   });
 
   testWidgets('desktop PawSOS search opens the matching map section', (
@@ -357,6 +491,12 @@ void main() {
 
     final locationField = tester.widget<TextField>(find.byType(TextField));
     expect(locationField.controller?.text, location.displayLabel);
+    await tester.tap(find.text('Continue'));
+    await tester.pump();
+    expect(
+      find.textContaining('Location: ${location.displayLabel}'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('quick actions preselect the matching emergency type', (

@@ -19,6 +19,23 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
+      - name: Verify production backend
+        env:
+          PAWSOS_API_BASE_URL: ${{ vars.PAWSOS_API_BASE_URL }}
+        run: |
+          if [[ -z "$PAWSOS_API_BASE_URL" ]]; then
+            echo "::error::Set the PAWSOS_API_BASE_URL Actions variable to the verified Render HTTPS service URL."
+            exit 1
+          fi
+          if [[ "$PAWSOS_API_BASE_URL" != https://* || "$PAWSOS_API_BASE_URL" == */ ]]; then
+            echo "::error::PAWSOS_API_BASE_URL must be an HTTPS origin without a trailing slash."
+            exit 1
+          fi
+          for endpoint in health ready; do
+            curl --fail --silent --show-error \
+              --retry 12 --retry-delay 5 --retry-connrefused --max-time 15 \
+              "$PAWSOS_API_BASE_URL/$endpoint" > /dev/null
+          done
       - name: Build Flutter web
         env:
           PAWSOS_API_BASE_URL: ${{ vars.PAWSOS_API_BASE_URL }}

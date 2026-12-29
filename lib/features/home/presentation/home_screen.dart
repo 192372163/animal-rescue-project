@@ -1,6 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../../core/api/api_client.dart';
-import '../../../core/location/current_location_service.dart';
 import '../../../core/models/location_selection.dart';
 import '../../sos/presentation/sos_screen.dart';
 import '../../rescues/presentation/my_rescues_screen.dart';
@@ -13,11 +14,13 @@ class CitizenHome extends StatefulWidget {
     this.selectedLocation,
     this.onLocationSelected,
     this.locationProvider,
+    this.rescueLoader,
   });
 
   final LocationSelection? selectedLocation;
   final ValueChanged<LocationSelection>? onLocationSelected;
   final Future<LocationSelection> Function()? locationProvider;
+  final Future<List<Map<String, dynamic>>> Function()? rescueLoader;
 
   @override
   State<CitizenHome> createState() => _CitizenHomeState();
@@ -33,10 +36,17 @@ class _CitizenHomeState extends State<CitizenHome> {
     if (_choosingLocation) return;
     setState(() => _choosingLocation = true);
     try {
-      final location =
-          await (widget.locationProvider ??
-              CurrentLocationService.getCurrentLocation)();
-      if (!mounted) return;
+      final location = await Navigator.of(context).push<LocationSelection>(
+        MaterialPageRoute(
+          builder: (_) => RescueMapScreen(
+            selectLocation: true,
+            locationProvider: widget.locationProvider,
+            onLocationSelected: (selection) =>
+                Navigator.of(context).pop(selection),
+          ),
+        ),
+      );
+      if (!mounted || location == null) return;
       var selectedLocation = location;
       final api = ApiClient.fromEnvironment();
       if (api.isConfigured) {
@@ -51,34 +61,13 @@ class _CitizenHomeState extends State<CitizenHome> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'GPS is available, but address lookup failed. Coordinates are kept: $error',
+                'Location selected, but address lookup failed. Coordinates are kept: $error',
               ),
             ),
           );
         }
       }
-      if (mounted) _setLocation(selectedLocation);
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Could not get your current location: $error. Select a point on the map instead.',
-          ),
-        ),
-      );
-      final location = await Navigator.of(context).push<LocationSelection>(
-        MaterialPageRoute(
-          builder: (_) => RescueMapScreen(
-            selectLocation: true,
-            locationProvider: widget.locationProvider,
-            onLocationSelected: (selection) =>
-                Navigator.of(context).pop(selection),
-          ),
-        ),
-      );
-      if (!mounted || location == null) return;
-      _setLocation(location);
+      _setLocation(selectedLocation);
     } finally {
       if (mounted) setState(() => _choosingLocation = false);
     }
@@ -160,7 +149,10 @@ class _CitizenHomeState extends State<CitizenHome> {
                     onLocationSelected: _setLocation,
                   ),
                 ),
-                SizedBox(width: cardWidth, child: const _ActiveRescueCard()),
+                SizedBox(
+                  width: cardWidth,
+                  child: _ActiveRescueCard(rescueLoader: widget.rescueLoader),
+                ),
               ],
             );
           },
@@ -342,23 +334,66 @@ class _EmergencyCard extends StatelessWidget {
 }
 
 class _ActiveRescueCard extends StatefulWidget {
-  const _ActiveRescueCard();
+  const _ActiveRescueCard({this.rescueLoader});
+
+  final Future<List<Map<String, dynamic>>> Function()? rescueLoader;
 
   @override
   State<_ActiveRescueCard> createState() => _ActiveRescueCardState();
 }
 
-class _ActiveRescueCardState extends State<_ActiveRescueCard> {
-  late Future<List<Map<String, dynamic>>> _rescues;
+class _ActiveRescueCardState extends State<_ActiveRescueCard>
+    with WidgetsBindingObserver {
+  static const _refreshInterval = Duration(seconds: 30);
+
+  Timer? _refreshTimer;
+  bool _loading = true;
+  bool _refreshing = false;
+  String? _error;
+  List<Map<String, dynamic>> _rescues = const [];
 
   @override
   void initState() {
     super.initState();
-    _rescues = ApiClient.fromEnvironment().listRescues();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+    _refreshTimer = Timer.periodic(_refreshInterval, (_) => _load());
   }
 
-  void _refresh() {
-    setState(() => _rescues = ApiClient.fromEnvironment().listRescues());
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    if (_refreshing) return;
+    _refreshing = true;
+    try {
+      final rescues =
+          await (widget.rescueLoader ??
+              ApiClient.fromEnvironment().listRescues)();
+      if (!mounted) return;
+      setState(() {
+        _rescues = rescues;
+        _error = null;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = backendErrorMessage(error);
+        _loading = false;
+      });
+    } finally {
+      _refreshing = false;
+    }
   }
 
   @override
@@ -380,58 +415,54 @@ class _ActiveRescueCardState extends State<_ActiveRescueCard> {
                 ),
                 IconButton(
                   tooltip: 'Refresh rescue updates',
-                  onPressed: _refresh,
+                  onPressed: _load,
                   icon: const Icon(Icons.refresh),
                 ),
               ],
             ),
-            FutureBuilder<List<Map<String, dynamic>>>(
-              future: _rescues,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 14),
-                    child: LinearProgressIndicator(),
-                  );
-                }
-                if (snapshot.hasError) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
-                      'Could not load rescue updates: ${snapshot.error}',
-                      style: const TextStyle(color: Color(0xFF64748B)),
-                    ),
-                  );
-                }
-                final rescues = snapshot.data ?? const [];
-                if (rescues.isEmpty) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
-                      'No rescue reports have been submitted yet.',
-                      style: TextStyle(color: Color(0xFF64748B)),
-                    ),
-                  );
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final rescue in rescues.take(2))
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          '${rescue['public_id'] ?? 'Rescue'} • '
-                          '${rescue['animal'] ?? 'Animal'} • '
-                          '${rescue['status'] ?? 'Status unavailable'}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Color(0xFF64748B)),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
+            if (_loading && _rescues.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 14),
+                child: LinearProgressIndicator(),
+              )
+            else if (_error != null && _rescues.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  'Could not load rescue updates: $_error',
+                  style: const TextStyle(color: Color(0xFF64748B)),
+                ),
+              )
+            else if (_rescues.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  'No rescue reports have been submitted yet.',
+                  style: TextStyle(color: Color(0xFF64748B)),
+                ),
+              )
+            else ...[
+              for (final rescue in _rescues.take(2))
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    '${rescue['public_id'] ?? 'Rescue'} • '
+                    '${rescue['animal'] ?? 'Animal'} • '
+                    '${rescue['status'] ?? 'Status unavailable'}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Color(0xFF64748B)),
+                  ),
+                ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Could not refresh rescue updates: $_error',
+                    style: const TextStyle(color: Color(0xFF64748B)),
+                  ),
+                ),
+            ],
             const SizedBox(height: 14),
             OutlinedButton(
               onPressed: () => Navigator.of(context).push(

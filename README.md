@@ -119,6 +119,18 @@ The API base URL is read from the compile-time `PAWSOS_API_BASE_URL` define. The
 flutter run -d chrome --web-port=3000 --dart-define=PAWSOS_API_BASE_URL=https://your-development-api.example --dart-define=PAWSOS_FIREBASE_CONFIGURED=true --dart-define=PAWSOS_FIREBASE_VAPID_KEY=REPLACE_WITH_PUBLIC_VAPID_KEY
 ```
 
+Android and web must receive the same deployed HTTPS API origin. Set
+`PAWSOS_API_BASE_URL` to the verified Render URL before a phone build:
+
+```powershell
+$env:PAWSOS_API_BASE_URL = 'https://<verified-render-service>.onrender.com'
+flutter run -d <device-id> "--dart-define=PAWSOS_API_BASE_URL=$env:PAWSOS_API_BASE_URL" --dart-define=PAWSOS_FIREBASE_CONFIGURED=true
+```
+
+Do not use a placeholder hostname in a real build. The Pages workflow uses the
+repository Actions variable with the same name and checks `/health` and `/ready`
+before publishing.
+
 The map uses OpenStreetMap tiles and the backend's `GEOCODING_PROVIDER_URL` and `ROUTING_PROVIDER_URL`. GPS requires the user to grant location permission; browser deployments must use HTTPS (or localhost). The Android debug build permits cleartext only for the local API URLs accepted by the client; release deployments must use HTTPS. Public OpenStreetMap, Nominatim and OSRM endpoints have fair-use policies and no service-level guarantee; use a provider suited to production traffic. Google sign-in requires the Google provider enabled and each deployed web hostname (including `localhost` during local testing) listed under Firebase Authentication → Settings → Authorized domains. Android additionally requires SHA-1 and SHA-256 fingerprints registered for the `com.pawsos.pawsos` app; then download the refreshed `google-services.json`.
 
 Never put Firebase Admin service-account credentials or other server secrets in `--dart-define` or frontend source. Firebase client configuration and the VAPID public key are intended for client use. SOS drafts currently store only animal type and condition in local preferences; the manually entered location is deliberately not persisted. When a backend URL is configured, SOS submission creates a backend rescue record, but dispatch and emergency-provider notification are separate workflows.

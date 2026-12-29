@@ -514,7 +514,10 @@ class _SOSScreenState extends State<SOSScreen> {
       setState(() => _submitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not submit the emergency report: $error'),
+          content: Text(
+            'Could not submit the emergency report: '
+            '${backendErrorMessage(error)}',
+          ),
         ),
       );
     }

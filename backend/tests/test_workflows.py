@@ -305,6 +305,14 @@ def test_cross_role_rescue_clinical_lifecycle():
         assert updated_record.status_code == 200, updated_record.text
         db.refresh(rescue)
         assert rescue.status.value == "UNDER_TREATMENT"
+        history = client.get(f"/api/v1/rescues/{rescue.id}/history")
+        assert history.status_code == 200, history.text
+        recorded_statuses = [item["status"] for item in history.json()]
+        assert "EN_ROUTE" in recorded_statuses
+        assert "ARRIVED" in recorded_statuses
+        assert "RESCUED" in recorded_statuses
+        assert "HOSPITAL_ADMITTED" in recorded_statuses
+        assert "UNDER_TREATMENT" in recorded_statuses
     finally:
         app.dependency_overrides.pop(require_role, None)
         animal_ids = [

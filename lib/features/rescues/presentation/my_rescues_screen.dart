@@ -1,51 +1,73 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../../core/api/api_client.dart';
 
 class MyRescuesScreen extends StatefulWidget {
-  const MyRescuesScreen({super.key, this.title = 'My rescues'});
+  const MyRescuesScreen({
+    super.key,
+    this.title = 'My rescues',
+    this.rescueLoader,
+  });
 
   final String title;
+  final Future<List<Map<String, dynamic>>> Function()? rescueLoader;
 
   @override
   State<MyRescuesScreen> createState() => _MyRescuesScreenState();
 }
 
-class _MyRescuesScreenState extends State<MyRescuesScreen> {
+class _MyRescuesScreenState extends State<MyRescuesScreen>
+    with WidgetsBindingObserver {
+  static const _refreshInterval = Duration(seconds: 30);
+
+  Timer? _refreshTimer;
   bool _loading = true;
+  bool _refreshing = false;
   String? _error;
   List<Map<String, dynamic>> _rescues = const [];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+    _refreshTimer = Timer.periodic(_refreshInterval, (_) => _load());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (_refreshing) return;
+    _refreshing = true;
     try {
-      final client = ApiClient.fromEnvironment();
-      final rescues = await client.listRescues();
+      final rescues =
+          await (widget.rescueLoader ??
+              ApiClient.fromEnvironment().listRescues)();
       if (!mounted) return;
       setState(() {
         _rescues = rescues;
-        _loading = false;
-      });
-    } on BackendUnavailableException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _error = error.toString();
+        _error = null;
         _loading = false;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = error.toString();
+        _error = backendErrorMessage(error);
         _loading = false;
       });
+    } finally {
+      _refreshing = false;
     }
   }
 
@@ -66,8 +88,8 @@ class _MyRescuesScreenState extends State<MyRescuesScreen> {
                 ),
               ),
               IconButton(
-                tooltip: 'Refresh',
-                onPressed: _loading ? null : _load,
+                tooltip: 'Refresh (automatic refresh every 30 seconds)',
+                onPressed: _load,
                 icon: const Icon(Icons.refresh),
               ),
             ],

@@ -11,6 +11,49 @@ class BackendUnavailableException implements Exception {
   String toString() => message;
 }
 
+String backendErrorMessage(Object error) {
+  if (error is BackendUnavailableException) return error.message;
+  if (error is DioException) {
+    switch (error.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+      case DioExceptionType.transformTimeout:
+        return 'PawSOS server timed out. Check your connection and try again.';
+      case DioExceptionType.connectionError:
+        return 'PawSOS server could not be reached. Check your internet '
+            'connection and confirm the production API URL is correct.';
+      case DioExceptionType.unknown:
+        if (error.response == null) {
+          return 'PawSOS server could not be reached. Check your internet '
+              'connection and confirm the production API URL is correct.';
+        }
+        break;
+      case DioExceptionType.badResponse:
+      case DioExceptionType.cancel:
+        break;
+      case DioExceptionType.badCertificate:
+        return 'PawSOS could not verify the backend HTTPS certificate. '
+            'Check the configured API host and certificate.';
+    }
+
+    final status = error.response?.statusCode;
+    if (status == 401) return 'Sign in again to continue.';
+    if (status == 403) {
+      return 'Your account does not have permission to perform this action.';
+    }
+    if (status != null && status >= 500) {
+      return 'PawSOS server is temporarily unavailable. Try again later.';
+    }
+    if (status == 404) {
+      return 'PawSOS API returned 404. Check that the configured backend is '
+          'deployed with the expected API routes.';
+    }
+    if (status != null) return 'PawSOS request failed (HTTP $status).';
+  }
+  return error.toString();
+}
+
 class ApiClient {
   static String? _firebaseProfileUid;
   static Map<String, dynamic>? _firebaseProfile;
@@ -24,33 +67,32 @@ class ApiClient {
     return ApiClient(
       baseUri: configuration.apiBaseUri,
       tokenProvider: tokenProvider ?? const PawFirebaseAuthService().idToken,
+      configurationError: configuration.apiConfigurationError,
     );
   }
 
   ApiClient({
     required Uri? baseUri,
     required Future<String?> Function() tokenProvider,
+    String? configurationError,
   }) : _baseUri = baseUri,
+       _configurationError =
+           configurationError ?? AppConfiguration.validateApiBaseUri(baseUri),
        _tokenProvider = tokenProvider;
 
   final Uri? _baseUri;
+  final String? _configurationError;
   final Future<String?> Function() _tokenProvider;
   Dio? _dio;
 
-  bool get isConfigured => _baseUri != null;
+  bool get isConfigured => _configurationError == null;
 
   Dio get dio {
     final baseUri = _baseUri;
-    final localHttpHost =
-        baseUri != null &&
-        const {'localhost', '127.0.0.1', '10.0.2.2'}.contains(baseUri.host);
-    if (baseUri == null ||
-        !baseUri.hasAuthority ||
-        baseUri.userInfo.isNotEmpty ||
-        (baseUri.scheme != 'https' &&
-            !(baseUri.scheme == 'http' && localHttpHost))) {
-      throw const BackendUnavailableException(
-        'PawSOS API is not configured. Set PAWSOS_API_BASE_URL to an authorized backend.',
+    final configurationError = _configurationError;
+    if (configurationError != null || baseUri == null) {
+      throw BackendUnavailableException(
+        configurationError ?? 'PawSOS API is not configured for this build.',
       );
     }
 
@@ -191,7 +233,6 @@ class ApiClient {
     return response.data ?? const {};
   }
 
-
   Future<Map<String, dynamic>> createSupportTicket({
     required String subject,
     required String message,
@@ -252,10 +293,7 @@ class ApiClient {
   }) async {
     final response = await dio.post<Map<String, dynamic>>(
       '/api/v1/organizations',
-      queryParameters: {
-        'name': name,
-        'organization_type': organizationType,
-      },
+      queryParameters: {'name': name, 'organization_type': organizationType},
     );
     return response.data ?? const {};
   }
@@ -277,9 +315,7 @@ class ApiClient {
     ];
   }
 
-  Future<Map<String, dynamic>> registerHospital({
-    required String name,
-  }) async {
+  Future<Map<String, dynamic>> registerHospital({required String name}) async {
     final response = await dio.post<Map<String, dynamic>>(
       '/api/v1/hospitals',
       queryParameters: {'name': name},

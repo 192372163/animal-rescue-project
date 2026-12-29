@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -27,7 +28,7 @@ class RescueMapScreen extends StatefulWidget {
 }
 
 class _RescueMapScreenState extends State<RescueMapScreen> {
-  static const _initialCenter = LatLng(20.5937, 78.9629);
+  static const _initialCenter = LatLng(0, 0);
   static const _tileUrl = String.fromEnvironment(
     'PAWSOS_MAP_PROVIDER_URL',
     defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -38,6 +39,7 @@ class _RescueMapScreenState extends State<RescueMapScreen> {
   bool _mapView = true;
   bool _loading = false;
   String? _error;
+  LocationProblem? _locationProblem;
   String? _searchedLabel;
   LatLng? _currentLocation;
   LatLng? _searchedLocation;
@@ -86,6 +88,7 @@ class _RescueMapScreenState extends State<RescueMapScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _locationProblem = null;
       _routePoints = const [];
       _routeDestination = null;
       _currentLocation = null;
@@ -102,12 +105,16 @@ class _RescueMapScreenState extends State<RescueMapScreen> {
         if (widget.selectLocation) _searchedLocation = location;
         _searchedLabel = 'Current location';
         _loading = loadNearby;
+        _locationProblem = null;
       });
       if (loadNearby) await _loadNearby(location);
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _error = _errorMessage(error);
+        _locationProblem = error is CurrentLocationException
+            ? error.problem
+            : null;
         _loading = false;
       });
     }
@@ -131,6 +138,7 @@ class _RescueMapScreenState extends State<RescueMapScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _locationProblem = null;
       _routePoints = const [];
       _routeDestination = null;
       _currentLocation = null;
@@ -267,8 +275,23 @@ class _RescueMapScreenState extends State<RescueMapScreen> {
     }
   }
 
-  String _errorMessage(Object error) =>
-      error is StateError ? error.message.toString() : error.toString();
+  String _errorMessage(Object error) => error is CurrentLocationException
+      ? error.message
+      : error is StateError
+      ? error.message.toString()
+      : backendErrorMessage(error);
+
+  Future<void> _openLocationSettings() async {
+    final problem = _locationProblem;
+    if (problem == null) return;
+    final opened = await CurrentLocationService.openSettings(problem);
+    if (!mounted || opened) return;
+    setState(() {
+      _error =
+          'Could not open location settings. Open your device settings '
+          'and allow PawSOS to use precise location.';
+    });
+  }
 
   void _selectCurrentLocation() {
     final location = _searchedLocation ?? _currentLocation;
@@ -320,7 +343,7 @@ class _RescueMapScreenState extends State<RescueMapScreen> {
                         widget.initialLocation!.latitude,
                         widget.initialLocation!.longitude,
                       ),
-                initialZoom: widget.initialLocation == null ? 4.5 : 14,
+                initialZoom: widget.initialLocation == null ? 2 : 14,
                 minZoom: 3,
                 maxZoom: 18,
                 onTap: (_, point) {
@@ -491,11 +514,34 @@ class _RescueMapScreenState extends State<RescueMapScreen> {
                 borderRadius: BorderRadius.circular(12),
                 child: Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onErrorContainer,
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onErrorContainer,
+                        ),
+                      ),
+                      if (_locationProblem != null) ...[
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            TextButton(
+                              onPressed: _loading ? null : _findNearby,
+                              child: const Text('Retry GPS'),
+                            ),
+                            if (!kIsWeb)
+                              TextButton(
+                                onPressed: _openLocationSettings,
+                                child: const Text('Open settings'),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
