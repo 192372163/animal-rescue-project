@@ -1,10 +1,12 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawsos/app/app.dart';
 import 'package:pawsos/core/api/api_client.dart';
+import 'package:pawsos/core/api/authentication_error_message.dart';
 import 'package:pawsos/core/models/location_selection.dart';
 import 'package:pawsos/core/validation/form_validators.dart';
 import 'package:pawsos/features/maps/presentation/rescue_map_screen.dart';
@@ -29,6 +31,27 @@ void main() {
     final client = ApiClient(baseUri: null, tokenProvider: () async => null);
     expect(() => client.dio, throwsA(isA<BackendUnavailableException>()));
   });
+
+  test(
+    'authentication errors explain Firebase token verification failures',
+    () {
+      final request = RequestOptions(path: '/api/v1/auth/firebase/sync');
+      final error = DioException(
+        requestOptions: request,
+        response: Response(requestOptions: request, statusCode: 401),
+        type: DioExceptionType.badResponse,
+      );
+
+      expect(
+        authenticationErrorMessage(error),
+        contains('same Firebase project'),
+      );
+      expect(
+        authenticationErrorMessage(error),
+        isNot(contains('DioException')),
+      );
+    },
+  );
 
   testWidgets('PawSOS opens the citizen home dashboard', (tester) async {
     await tester.pumpWidget(const PawSOSApp());
@@ -93,7 +116,12 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: SupportScreen()));
     await tester.pumpAndSettle();
     expect(find.text('Support'), findsOneWidget);
+    expect(find.text('Sign in to submit a support ticket'), findsOneWidget);
+    expect(find.text('Submit ticket'), findsNothing);
     expect(find.text('Sign in to view submitted tickets'), findsOneWidget);
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Citizen'), findsOneWidget);
   });
 
   testWidgets('login distinguishes admin mode without offering admin signup', (
@@ -283,6 +311,30 @@ void main() {
     await tester.tap(find.text('Continue'));
     await tester.pump();
     expect(find.text('What is the emergency?'), findsOneWidget);
+    expect(find.text('Select the emergency type to continue.'), findsOneWidget);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Road accident'))
+          .selected,
+      isFalse,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Continue'))
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.text('Visible injury'));
+    await tester.pump();
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Continue'))
+          .onPressed,
+      isNotNull,
+    );
+    await tester.tap(find.text('Continue'));
+    await tester.pump();
+    expect(find.text('Location and evidence'), findsOneWidget);
   });
 
   testWidgets('SOS report uses the shared current location', (tester) async {
@@ -297,6 +349,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Continue'));
+    await tester.pump();
+    await tester.tap(find.text('Visible injury'));
     await tester.pump();
     await tester.tap(find.text('Continue'));
     await tester.pump();
@@ -325,6 +379,7 @@ void main() {
     await tester.ensureVisible(find.text('Injured animal'));
     await tester.tap(find.text('Injured animal'));
     await tester.pumpAndSettle();
+    expect(find.text('Report type: Visible injury'), findsOneWidget);
     await tester.tap(find.text('Continue'));
     await tester.pump();
     expect(
@@ -339,6 +394,7 @@ void main() {
     await tester.ensureVisible(find.text('Abandoned animal'));
     await tester.tap(find.text('Abandoned animal'));
     await tester.pumpAndSettle();
+    expect(find.text('Report type: Abandoned'), findsOneWidget);
     await tester.tap(find.text('Continue'));
     await tester.pump();
     expect(
@@ -384,6 +440,10 @@ void main() {
     await tester.tap(find.text('Report SOS'));
     await tester.pumpAndSettle();
     for (var step = 0; step < 3; step++) {
+      if (step == 1) {
+        await tester.tap(find.text('Road accident'));
+        await tester.pump();
+      }
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
     }

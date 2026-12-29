@@ -28,9 +28,21 @@ class SOSScreen extends StatefulWidget {
 }
 
 class _SOSScreenState extends State<SOSScreen> {
+  static const _emergencyTypes = [
+    'Road accident',
+    'Visible injury',
+    'Bleeding',
+    'Unable to move',
+    'Trapped',
+    'Abandoned',
+    'Sick',
+    'Animal abuse',
+    'Other',
+  ];
+
   int _step = 0;
   String _animal = 'Dog';
-  String _emergency = 'Road accident';
+  String _emergency = '';
   bool _savingDraft = false;
   bool _submitting = false;
   final _locationController = TextEditingController();
@@ -42,7 +54,9 @@ class _SOSScreenState extends State<SOSScreen> {
   @override
   void initState() {
     super.initState();
-    _emergency = widget.initialEmergency ?? 'Road accident';
+    _emergency = _emergencyTypes.contains(widget.initialEmergency)
+        ? widget.initialEmergency!
+        : '';
     final initialLocation = widget.initialLocation;
     if (initialLocation != null) _applyLocation(initialLocation);
     _loadDraft();
@@ -80,7 +94,8 @@ class _SOSScreenState extends State<SOSScreen> {
           if (mounted) {
             setState(() {
               _animal = draft.animal;
-              _emergency = widget.initialEmergency ?? draft.emergency;
+              final emergency = widget.initialEmergency ?? draft.emergency;
+              _emergency = _emergencyTypes.contains(emergency) ? emergency : '';
               _savingDraft = true;
               _loadingDraft = false;
             });
@@ -186,6 +201,16 @@ class _SOSScreenState extends State<SOSScreen> {
                   fontWeight: FontWeight.w900,
                 ),
               ),
+              if (_step == 0 && widget.initialEmergency != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Report type: $_emergency',
+                  style: const TextStyle(
+                    color: Color(0xFFE5484D),
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
               const SizedBox(height: 20),
               if (_step == 0)
                 _choiceGrid(
@@ -195,19 +220,20 @@ class _SOSScreenState extends State<SOSScreen> {
                 ),
               if (_step == 1)
                 _choiceGrid(
-                  [
-                    'Road accident',
-                    'Visible injury',
-                    'Bleeding',
-                    'Unable to move',
-                    'Trapped',
-                    'Abandoned',
-                    'Sick',
-                    'Animal abuse',
-                    'Other',
-                  ],
+                  _emergencyTypes,
                   _emergency,
                   (v) => setState(() => _emergency = v),
+                ),
+              if (_step == 1 && _emergency.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: Text(
+                    'Select the emergency type to continue.',
+                    style: TextStyle(
+                      color: Color(0xFF64748B),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               if (_step == 2)
                 Column(
@@ -325,7 +351,8 @@ class _SOSScreenState extends State<SOSScreen> {
                       style: FilledButton.styleFrom(
                         backgroundColor: const Color(0xFFE5484D),
                       ),
-                      onPressed: _submitting
+                      onPressed:
+                          _submitting || (_step == 1 && _emergency.isEmpty)
                           ? null
                           : (_step < 3
                                 ? () => setState(() => _step++)

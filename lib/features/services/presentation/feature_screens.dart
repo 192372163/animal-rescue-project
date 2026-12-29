@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/api/api_client.dart';
+import '../../../core/api/authentication_error_message.dart';
 import '../../../core/api/firebase_auth_service.dart';
 import '../../../core/location/current_location_service.dart';
 import '../../../core/validation/form_validators.dart';
@@ -242,9 +242,9 @@ class _LoginScreenState extends State<LoginScreen> {
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('$error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(authenticationErrorMessage(error))),
+      );
     }
   }
 
@@ -257,26 +257,9 @@ class _LoginScreenState extends State<LoginScreen> {
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(_authenticationError(error))));
-    }
-  }
-
-  String _authenticationError(Object error) {
-    if (error is! FirebaseAuthException) return error.toString();
-    switch (error.code.replaceFirst('auth/', '')) {
-      case 'unauthorized-domain':
-        final domain = kIsWeb ? Uri.base.host : 'this app';
-        return 'Google sign-in is not authorized for $domain. Add this domain in Firebase Authentication settings.';
-      case 'operation-not-allowed':
-        return 'Google sign-in is disabled. Enable the Google provider in Firebase Authentication.';
-      case 'popup-blocked':
-        return 'The browser blocked Google sign-in. Allow pop-ups or open PawSOS in a full browser.';
-      case 'popup-closed-by-user':
-        return 'Google sign-in was cancelled before it completed.';
-      default:
-        return error.message ?? 'Google sign-in failed (${error.code}).';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(authenticationErrorMessage(error))),
+      );
     }
   }
 
@@ -1661,6 +1644,7 @@ class _SupportScreenState extends State<SupportScreen> {
   final _formKey = GlobalKey<FormState>();
   final _subject = TextEditingController();
   final _message = TextEditingController();
+  StreamSubscription<User?>? _authSubscription;
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _tickets = const [];
@@ -1668,18 +1652,33 @@ class _SupportScreenState extends State<SupportScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _authSubscription = const PawFirebaseAuthService().authStateChanges.listen((
+      user,
+    ) {
+      if (!mounted) return;
+      if (user == null) {
+        setState(() {
+          _tickets = const [];
+          _error = null;
+          _loading = false;
+        });
+      } else {
+        _load();
+      }
+    });
   }
 
   @override
   void dispose() {
+    _authSubscription?.cancel();
     _subject.dispose();
     _message.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
-    if (const PawFirebaseAuthService().currentUser == null) {
+    final user = const PawFirebaseAuthService().currentUser;
+    if (user == null) {
       if (!mounted) return;
       setState(() {
         _tickets = const [];
@@ -1694,22 +1693,41 @@ class _SupportScreenState extends State<SupportScreen> {
     });
     try {
       final tickets = await ApiClient.fromEnvironment().supportTickets();
-      if (!mounted) return;
+      if (!mounted ||
+          const PawFirebaseAuthService().currentUser?.uid != user.uid) {
+        return;
+      }
       setState(() {
         _tickets = tickets;
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted ||
+          const PawFirebaseAuthService().currentUser?.uid != user.uid) {
+        return;
+      }
       setState(() {
-        _error = error.toString();
+        _error = authenticationErrorMessage(error);
         _loading = false;
       });
     }
   }
 
+  void _openSignIn() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const RoleSelectionScreen()));
+  }
+
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (const PawFirebaseAuthService().currentUser == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sign in to submit a support ticket.')),
+      );
+      _openSignIn();
+      return;
+    }
     try {
       await ApiClient.fromEnvironment().createSupportTicket(
         subject: _subject.text.trim(),
@@ -1725,80 +1743,97 @@ class _SupportScreenState extends State<SupportScreen> {
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not submit ticket: $error')),
+        SnackBar(
+          content: Text(
+            'Could not submit ticket: ${authenticationErrorMessage(error)}',
+          ),
+        ),
       );
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Support')),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              TextFormField(
-                controller: _subject,
-                decoration: const InputDecoration(labelText: 'Subject'),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Enter a subject.'
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _message,
-                maxLines: 4,
-                decoration: const InputDecoration(
-                  labelText: 'Describe the issue',
+  Widget build(BuildContext context) {
+    final signedIn = const PawFirebaseAuthService().currentUser != null;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Support')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (!signedIn)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.lock_outline),
+                title: const Text('Sign in to submit a support ticket'),
+                subtitle: const Text(
+                  'Tickets are linked to your PawSOS account.',
                 ),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Enter a message.'
-                    : null,
+                trailing: TextButton(
+                  onPressed: _openSignIn,
+                  child: const Text('Sign in'),
+                ),
               ),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: _submit,
-                child: const Text('Submit ticket'),
+            ),
+          if (signedIn)
+            Form(
+              key: _formKey,
+              child: Column(
+                children: [
+                  TextFormField(
+                    controller: _subject,
+                    decoration: const InputDecoration(labelText: 'Subject'),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Enter a subject.'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _message,
+                    maxLines: 4,
+                    decoration: const InputDecoration(
+                      labelText: 'Describe the issue',
+                    ),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Enter a message.'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: _submit,
+                    child: const Text('Submit ticket'),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-        const Text(
-          'My tickets',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-        ),
-        if (_loading) const LinearProgressIndicator(),
-        if (_error != null)
+            ),
+          const SizedBox(height: 20),
           const Text(
-            'Could not load tickets. Sign in and try again.',
-            style: TextStyle(color: Color(0xFFB91C1C)),
+            'My tickets',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
           ),
-        if (const PawFirebaseAuthService().currentUser == null)
-          const Card(
-            child: ListTile(
-              title: Text('Sign in to view submitted tickets'),
+          if (_loading) const LinearProgressIndicator(),
+          if (_error != null)
+            Text(
+              'Could not load support tickets: $_error',
+              style: const TextStyle(color: Color(0xFFB91C1C)),
             ),
-          ),
-        if (const PawFirebaseAuthService().currentUser != null &&
-            !_loading &&
-            _error == null &&
-            _tickets.isEmpty)
-          const Card(child: ListTile(title: Text('No support tickets'))),
-        for (final ticket in _tickets)
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.support_agent_outlined),
-              title: Text(ticket['subject']?.toString() ?? 'Support ticket'),
-              subtitle: Text('${ticket['status']} • ${ticket['message']}'),
+          if (!signedIn)
+            const Card(
+              child: ListTile(title: Text('Sign in to view submitted tickets')),
             ),
-          ),
-      ],
-    ),
-  );
+          if (signedIn && !_loading && _error == null && _tickets.isEmpty)
+            const Card(child: ListTile(title: Text('No support tickets'))),
+          for (final ticket in _tickets)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.support_agent_outlined),
+                title: Text(ticket['subject']?.toString() ?? 'Support ticket'),
+                subtitle: Text('${ticket['status']} • ${ticket['message']}'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class HelpScreen extends StatelessWidget {

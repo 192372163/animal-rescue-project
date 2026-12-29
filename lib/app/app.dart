@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import '../design_system/theme/app_theme.dart';
 import '../core/configuration/app_localizations.dart';
 import '../core/api/api_client.dart';
+import '../core/api/authentication_error_message.dart';
 import '../core/api/firebase_auth_service.dart';
 import '../core/api/push_notification_service.dart';
 import '../core/location/current_location_service.dart';
@@ -193,7 +194,13 @@ class _PawShellState extends State<PawShell> {
       });
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Profile sync failed: $error')));
+      ).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Profile sync failed: ${authenticationErrorMessage(error)}',
+          ),
+        ),
+      );
     }
   }
 
