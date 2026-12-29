@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import '../design_system/theme/app_theme.dart';
@@ -98,12 +99,13 @@ class _PawShellState extends State<PawShell> {
   LocationSelection? _selectedLocation;
   StreamSubscription<User?>? _authSubscription;
   StreamSubscription<RemoteMessage>? _pushMessageSubscription;
+  bool _initialWebAuthStateHandled = false;
 
   @override
   void initState() {
     super.initState();
     _authSubscription = const PawFirebaseAuthService().authStateChanges.listen(
-      _syncAuthenticatedProfile,
+      _handleAuthStateChange,
     );
     if (PawFirebaseAuthService.configured) {
       _pushMessageSubscription = const PawPushNotificationService()
@@ -117,6 +119,23 @@ class _PawShellState extends State<PawShell> {
             );
           });
     }
+  }
+
+  void _handleAuthStateChange(User? user) {
+    if (kIsWeb && !_initialWebAuthStateHandled) {
+      _initialWebAuthStateHandled = true;
+      if (user == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || const PawFirebaseAuthService().currentUser != null) {
+            return;
+          }
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const LoginScreen()));
+        });
+      }
+    }
+    _syncAuthenticatedProfile(user);
   }
 
   Future<void> _syncAuthenticatedProfile(User? user) async {

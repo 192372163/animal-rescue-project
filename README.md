@@ -115,6 +115,13 @@ The backend is present. Implemented routes are summarized in `backend/API_INTEGR
 
 The API base URL is read from the compile-time `PAWSOS_API_BASE_URL` define. The frontend startup script enables Firebase with `PAWSOS_FIREBASE_CONFIGURED=true`; direct builds must set it too. Web push additionally requires the public Web Push certificate key from Firebase Console → Project settings → Cloud Messaging:
 
+Unauthenticated web visits open the sign-in screen. Account creation is available
+for citizens, volunteers, NGOs, veterinarians, and hospitals; professional roles
+remain subject to administrator verification. Administrator accounts are
+provisioned server-side only. Sign-in and account creation also require a
+reachable backend for Firebase profile synchronization; Firebase client
+configuration alone does not enable the full application.
+
 ```powershell
 flutter run -d chrome --web-port=3000 --dart-define=PAWSOS_API_BASE_URL=https://your-development-api.example --dart-define=PAWSOS_FIREBASE_CONFIGURED=true --dart-define=PAWSOS_FIREBASE_VAPID_KEY=REPLACE_WITH_PUBLIC_VAPID_KEY
 ```

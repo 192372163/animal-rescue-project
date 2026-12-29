@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -84,11 +85,21 @@ void main() {
     },
   );
 
-  testWidgets('PawSOS opens the citizen home dashboard', (tester) async {
+  testWidgets('PawSOS starts at sign-in on web and home on native', (
+    tester,
+  ) async {
     await tester.pumpWidget(const PawSOSApp());
     await tester.pumpAndSettle();
-    expect(find.text('Animal emergency?'), findsOneWidget);
-    expect(find.text('Quick actions'), findsOneWidget);
+    if (kIsWeb) {
+      expect(find.text('PawSOS Citizen login'), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, 'Log in as Citizen'),
+        findsOneWidget,
+      );
+    } else {
+      expect(find.text('Animal emergency?'), findsOneWidget);
+      expect(find.text('Quick actions'), findsOneWidget);
+    }
   });
 
   testWidgets('role dashboard renders database-style metrics and sections', (
@@ -180,6 +191,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Administrator'), findsOneWidget);
     expect(find.text('Create account'), findsWidgets);
+  });
+
+  testWidgets('account creation offers every non-admin role', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create account').first);
+    await tester.pumpAndSettle();
+
+    for (final role in const [
+      'Citizen',
+      'Volunteer',
+      'Organization / NGO',
+      'Veterinarian',
+      'Hospital',
+    ]) {
+      await tester.tap(find.text(role).first);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Full name'),
+        findsOneWidget,
+        reason: '$role should expose the registration form',
+      );
+    }
   });
 
   testWidgets('home Choose location shows the actual device coordinates', (
