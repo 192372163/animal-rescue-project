@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -301,6 +303,77 @@ void main() {
 
     final locationField = tester.widget<TextField>(find.byType(TextField));
     expect(locationField.controller?.text, location.displayLabel);
+  });
+
+  testWidgets('quick actions preselect the matching emergency type', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(
+      SOSScreen.draftStorageKey,
+      jsonEncode({'animal': 'Dog', 'emergency': 'Road accident'}),
+    );
+    await tester.pumpWidget(const MaterialApp(home: CitizenHome()));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Injured animal'));
+    await tester.tap(find.text('Injured animal'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pump();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Visible injury'))
+          .selected,
+      isTrue,
+    );
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Abandoned animal'));
+    await tester.tap(find.text('Abandoned animal'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pump();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Abandoned'))
+          .selected,
+      isTrue,
+    );
+  });
+
+  testWidgets('SOS report restores a draft without a quick action', (
+    tester,
+  ) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(
+      SOSScreen.draftStorageKey,
+      jsonEncode({'animal': 'Cat', 'emergency': 'Abandoned'}),
+    );
+    await tester.pumpWidget(const MaterialApp(home: SOSScreen()));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Cat'))
+          .selected,
+      isTrue,
+    );
+    await tester.tap(find.text('Continue'));
+    await tester.pump();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Abandoned'))
+          .selected,
+      isTrue,
+    );
   });
 
   testWidgets('SOS draft stays explicitly unsent without a backend', (

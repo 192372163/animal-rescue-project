@@ -189,6 +189,7 @@ class _CitizenHomeState extends State<CitizenHome> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => SOSScreen(
+                        initialEmergency: 'Visible injury',
                         initialLocation: location,
                         locationProvider: widget.locationProvider,
                         onLocationSelected: _setLocation,
@@ -203,6 +204,7 @@ class _CitizenHomeState extends State<CitizenHome> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => SOSScreen(
+                        initialEmergency: 'Abandoned',
                         initialLocation: location,
                         locationProvider: widget.locationProvider,
                         onLocationSelected: _setLocation,

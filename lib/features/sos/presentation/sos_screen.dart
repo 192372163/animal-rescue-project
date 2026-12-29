@@ -11,12 +11,14 @@ import '../../maps/presentation/rescue_map_screen.dart';
 class SOSScreen extends StatefulWidget {
   const SOSScreen({
     super.key,
+    this.initialEmergency,
     this.initialLocation,
     this.locationProvider,
     this.onLocationSelected,
   });
   static const draftStorageKey = 'pawsos.sos.draft.v1';
 
+  final String? initialEmergency;
   final LocationSelection? initialLocation;
   final Future<LocationSelection> Function()? locationProvider;
   final ValueChanged<LocationSelection>? onLocationSelected;
@@ -40,6 +42,7 @@ class _SOSScreenState extends State<SOSScreen> {
   @override
   void initState() {
     super.initState();
+    _emergency = widget.initialEmergency ?? 'Road accident';
     final initialLocation = widget.initialLocation;
     if (initialLocation != null) _applyLocation(initialLocation);
     _loadDraft();
@@ -77,7 +80,7 @@ class _SOSScreenState extends State<SOSScreen> {
           if (mounted) {
             setState(() {
               _animal = draft.animal;
-              _emergency = draft.emergency;
+              _emergency = widget.initialEmergency ?? draft.emergency;
               _savingDraft = true;
               _loadingDraft = false;
             });
